@@ -84,7 +84,9 @@
     else if (state.step === 'review') app.appendChild(shell(review(), 'review'));
     else if (state.step === 'thanks') app.appendChild(thanks());
     else app.appendChild(shell(stepView(state.step), state.step));
-    if (api.mode === 'demo') app.appendChild(h('div', { class: 'demo-badge label' }, 'Preview mode · saved in this browser only · ', h('a', { href: 'admin/index.html', style: 'color:inherit', text: 'Open dashboard' })));
+    if (api.mode === 'demo') app.appendChild(h('div', { class: 'demo-badge label' }, 'Preview mode · saved in this browser only · ',
+      h('a', { href: 'admin/index.html', style: 'color:inherit', text: 'Open dashboard' }), ' · ',
+      h('a', { href: location.pathname, style: 'color:inherit', text: 'Start a new one', onClick: startOver })));
   }
 
   function welcome() {
@@ -380,7 +382,8 @@
     var email = state.contactEmail;
     var steps = ['I’ll read through everything', 'We’ll set up a call', 'You’ll receive your proposal'];
     return h('div', { class: 'thanks' },
-      h('img', { src: IMG + 'logo-almond.png', alt: 'Senica', style: 'height:36px;width:auto;align-self:flex-start;position:relative' }),
+      h('a', { href: location.pathname, onClick: startOver, style: 'align-self:flex-start;position:relative;line-height:0', 'aria-label': 'Senica — back to the start' },
+        h('img', { src: IMG + 'logo-almond.png', alt: 'Senica', style: 'height:36px;width:auto' })),
       h('img', { src: IMG + 'wheat-3-pair-almond.png', alt: '', class: 'thanks-art' }),
       h('h1', null, first ? 'Thank you, ' + first + '.' : 'Thank you.', h('br'), 'The ', h('em', { text: 'first seed' }), h('br'), 'is planted.'),
       h('span', { class: 'pill label' }, h('span', { class: 'tick' }, svgEl(TICK)), 'Submitted · ' + S.formatDate(state.submittedAt).toUpperCase()),
@@ -397,6 +400,15 @@
           email ? h('span', { style: 'margin-top:auto;font-size:14px' }, 'Questions? ', h('a', { href: 'mailto:' + email, text: email })) : null)
       )
     );
+  }
+
+  // Back to a fresh welcome screen (the submitted answers stay saved).
+  function startOver(e) {
+    if (e) e.preventDefault();
+    try { localStorage.removeItem('senica_demo_last_token'); } catch (x) {}
+    try { history.replaceState(null, '', location.pathname); } catch (x) {}
+    state.token = null; state.answers = {}; state.errors = {}; state.submittedAt = null; state.notice = ''; state.step = 'welcome';
+    render(); top();
   }
 
   // ── Save-link dialog ────────────────────────────────────────
