@@ -27,8 +27,7 @@
   function sameSet(a, b) { return a.length === b.length && a.every(function (x) { return b.indexOf(x) > -1; }); }
   // Which preset (if any) matches a list of section ids.
   function presetName(ids, presets) {
-    var all = (state.config.sections || []).map(function (x) { return x.id; });
-    var norm = function (l) { return l ? l.filter(function (x) { return all.indexOf(x) > -1; }) : all; };
+    var norm = function (l) { return S.chosenSections(state.config, l || null).map(function (x) { return x.id; }); };
     var match = (presets || []).filter(function (p) { return sameSet(norm(p.sections), norm(ids)); })[0];
     return match ? match.name : '';
   }
@@ -616,7 +615,7 @@
     var secs = state.config.sections || [];
     var f = { business: '', client: '', picked: null, canAdd: false, created: null, error: '' };
     getSectionSettings().then(function (st) {
-      var locked = function (id) { return id === S.REQUIRED_SECTION || st.always_include.indexOf(id) > -1; };
+      var locked = function (id) { return S.isCore(id) || st.always_include.indexOf(id) > -1; };
       var start = st.presets.filter(function (p) { return p.sections; })[0];
       f.picked = (start ? start.sections : secs.map(function (x) { return x.id; })).slice();
       draw();
@@ -770,8 +769,10 @@
           h('div', { style: 'display:flex;flex-direction:column;gap:8px' },
             h('span', { class: 'label', text: 'Always include' }),
             h('div', { class: 'chips' },
-              h('span', { class: 'chip chip-static', 'aria-pressed': 'true', text: ((secs.filter(function (x) { return x.id === S.REQUIRED_SECTION; })[0] || {}).title || 'About you') + ' · required' }),
-              secs.filter(function (x) { return x.id !== S.REQUIRED_SECTION; }).map(function (x) {
+              secs.filter(function (x) { return S.isCore(x.id); }).map(function (x) {
+                return h('span', { class: 'chip chip-static', 'aria-pressed': 'true', text: x.title + ' · required' });
+              }),
+              secs.filter(function (x) { return !S.isCore(x.id); }).map(function (x) {
                 var inc = st.always_include.indexOf(x.id) > -1;
                 return h('button', { type: 'button', class: 'chip', 'aria-pressed': String(inc), onClick: function () {
                   st.always_include = inc ? st.always_include.filter(function (y) { return y !== x.id; }) : st.always_include.concat([x.id]);
@@ -782,7 +783,7 @@
 
         var list = h('div', { style: 'display:flex;flex-direction:column' });
         st.presets.forEach(function (p, i) { list.appendChild(editing === i ? presetEditor(p, i) : presetRow(p, i)); });
-        if (editing === 'new') list.appendChild(presetEditor({ name: '', sections: [S.REQUIRED_SECTION].concat(st.always_include) }, 'new'));
+        if (editing === 'new') list.appendChild(presetEditor({ name: '', sections: S.CORE_SECTIONS.concat(st.always_include) }, 'new'));
         sectionsArea.appendChild(h('section', { class: 'settings-col', style: 'gap:14px' },
           h('div', { style: 'display:flex;justify-content:space-between;align-items:baseline' },
             h('h2', { class: 'serif settings-h2', text: 'Presets' }),
@@ -794,14 +795,14 @@
         return h('div', { class: 'preset-row' },
           h('div', { style: 'display:flex;flex-direction:column;gap:3px;min-width:0' },
             h('span', { style: 'font-size:16px;font-weight:600' }, p.name, h('span', { class: 'label', style: 'margin-left:8px', text: String(list ? list.length : secs.length) })),
-            h('span', { style: 'font-size:13px;line-height:1.45', text: list ? list.map(function (x) { return x.title; }).join(' · ') : 'All ' + secs.length + ' sections' })),
+            h('span', { style: 'font-size:13px;line-height:1.45', text: list ? ['Core sections'].concat(list.filter(function (x) { return !S.isCore(x.id); }).map(function (x) { return x.title; })).join(' + ') : 'All ' + secs.length + ' sections' })),
           h('button', { type: 'button', class: 'small-btn', onClick: function () { editing = i; drawSections(); } }, 'Edit'));
       }
       function presetEditor(p, i) {
         var name = h('input', { class: 'input', type: 'text', value: p.name, 'aria-label': 'Preset name', placeholder: 'Preset name' });
         var picked = (p.sections || secs.map(function (x) { return x.id; })).slice();
         var boxes = h('div', { class: 'sec-checks' }, secs.map(function (x, k) {
-          var lock = x.id === S.REQUIRED_SECTION;
+          var lock = S.isCore(x.id);
           return h('label', { class: 'sec-check' },
             h('input', { type: 'checkbox', checked: lock || picked.indexOf(x.id) > -1, disabled: lock, onChange: function (e) {
               picked = e.target.checked ? picked.concat([x.id]) : picked.filter(function (y) { return y !== x.id; });
@@ -811,7 +812,7 @@
           h('div', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap' },
             h('button', { type: 'button', class: 'btn btn-primary', style: 'min-height:40px;padding:8px 20px', onClick: function () {
               var n = name.value.trim(); if (!n) { toast('Give the preset a name'); return; }
-              var ids = secs.filter(function (x) { return x.id === S.REQUIRED_SECTION || picked.indexOf(x.id) > -1; }).map(function (x) { return x.id; });
+              var ids = secs.filter(function (x) { return S.isCore(x.id) || picked.indexOf(x.id) > -1; }).map(function (x) { return x.id; });
               var preset = { name: n, sections: ids.length === secs.length ? null : ids };
               if (i === 'new') st.presets.push(preset); else st.presets[i] = preset;
               editing = null; drawSections(); saveSections('Preset saved');

@@ -102,17 +102,19 @@
 
   // ── Choosing sections ──────────────────────────────────────
   // A submission's `sections` is a list of section ids, or null for "every section".
-  // About you is always included.
+  // About you comes first, and the core sections below are in every questionnaire.
   var REQUIRED_SECTION = 'about';
+  var CORE_SECTIONS = ['about', 'business', 'story', 'audience', 'different', 'personality', 'wrapup'];
+  function isCore(id) { return CORE_SECTIONS.indexOf(id) > -1; }
   var DEFAULT_SECTION_SETTINGS = {
     picker_enabled: true,
-    always_include: ['wrapup'],
+    always_include: [],
     presets: [
       { name: 'Full brand', sections: null },
-      { name: 'Brand refresh', sections: ['about', 'business', 'audience', 'personality', 'tone', 'visual', 'wrapup'] },
-      { name: 'Logo only', sections: ['about', 'personality', 'visual', 'wrapup'] },
-      { name: 'Voice only', sections: ['about', 'audience', 'tone', 'wrapup'] },
-      { name: 'Operations', sections: ['about', 'business', 'systems', 'wrapup'] }
+      { name: 'Brand refresh', sections: ['tone', 'visual'] },
+      { name: 'Visual identity', sections: ['inspiration', 'visual'] },
+      { name: 'Voice only', sections: ['tone'] },
+      { name: 'Operations', sections: ['systems'] }
     ]
   };
   function sectionSettings(s) {
@@ -128,7 +130,7 @@
   function chosenSections(config, ids) {
     var all = (config && config.sections) || [];
     if (!ids) return all.slice();
-    return all.filter(function (s) { return s.id === REQUIRED_SECTION || ids.indexOf(s.id) > -1; });
+    return all.filter(function (s) { return isCore(s.id) || ids.indexOf(s.id) > -1; });
   }
   function sectionMinutes(sec) {
     if (sec.minutes) return sec.minutes;
@@ -154,7 +156,7 @@
     sb: sb, configured: !!sb, h: h, clear: clear, isVisible: isVisible, isEmpty: isEmpty,
     answerText: answerText, sliderBar: sliderBar, optionLabel: optionLabel,
     formatDate: formatDate, loadQuestions: loadQuestions, STATUS_LABELS: STATUS_LABELS,
-    REQUIRED_SECTION: REQUIRED_SECTION, sectionSettings: sectionSettings, chosenSections: chosenSections,
+    REQUIRED_SECTION: REQUIRED_SECTION, CORE_SECTIONS: CORE_SECTIONS, isCore: isCore, sectionSettings: sectionSettings, chosenSections: chosenSections,
     sectionMinutes: sectionMinutes, totalMinutes: totalMinutes, sectionNote: sectionNote, sectionTouched: sectionTouched
   };
 })();

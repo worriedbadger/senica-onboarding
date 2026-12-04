@@ -10,7 +10,7 @@ alter table public.submissions add column if not exists sections_by text;
 alter table public.submissions add column if not exists can_add     boolean not null default false;
 
 alter table public.settings add column if not exists picker_enabled boolean not null default true;
-alter table public.settings add column if not exists always_include text[]  not null default '{wrapup}';
+alter table public.settings add column if not exists always_include text[]  not null default '{}';
 -- Section presets for new client links. NULL = the built-in presets.
 alter table public.settings add column if not exists presets        jsonb;
 

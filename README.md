@@ -72,8 +72,8 @@ Supabase pauses free projects after a week with no activity. A free daily check 
 ---
 
 ## Day to day
-- **Send clients** your site address (Dashboard → **Copy questionnaire link**). Clients pick which sections they need after *About you* (turn this off in Settings).
-- **New client link** (Submissions page) makes a private link with just the sections that client needs: start from a preset such as *Logo only*, tick or untick sections, and optionally let them add more. On a client's page, **+ Add a section** adds more later.
+- **Send clients** your site address (Dashboard → **Copy questionnaire link**). Clients pick which of the optional sections they want after *About you*: Tone of voice, Inspiration, Visual direction, and Systems & processes. Every other section is always included. Turn the picker off in Settings.
+- **New client link** (Submissions page) makes a private link with just the sections that client needs: start from a preset such as *Brand refresh*, tick or untick sections, and optionally let them add more. On a client's page, **+ Add a section** adds more later.
 - **New submission** → you get an email with a button straight to that client.
 - **Status labels**: New → Reviewing → Proposal sent → Active → Archived. Clients still filling it in show as *In progress*.
 - **Copy brief** on a client page copies everything — headings, answers and your private notes at the end — ready to paste into Notion.

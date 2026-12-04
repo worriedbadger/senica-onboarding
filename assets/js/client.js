@@ -219,7 +219,7 @@
     var studio = state.sectionsBy === 'studio';
     // Locked: the studio's own picks on a link they made, otherwise the "always include" sections.
     var locked = studio ? (state.sections || []) : state.settings.always_include;
-    var isLocked = function (id) { return locked.indexOf(id) > -1; };
+    var isLocked = function (id) { return S.isCore(id) || locked.indexOf(id) > -1; };
     var draft = state.pickDraft || (state.sections ? state.sections.slice() : all.map(function (s) { return s.id; }));
     state.pickDraft = draft;
     var picked = function (id) { return isLocked(id) || draft.indexOf(id) > -1; };
@@ -257,7 +257,9 @@
         h('span', { style: 'font-size:18px;font-weight:600', text: 'Everything' }),
         h('span', { style: 'font-size:14px', text: 'The full brand questionnaire, all ' + ((state.config.sections || []).length) + ' sections. About ' + S.totalMinutes(state.config.sections || []) + ' minutes.' }))) : null,
       studio ? null : h('p', { class: 'pick-tip', text: 'Even if you only need help with a few things, the full questionnaire helps me get the vibe of your business. Leave a note on any section you’re happy with as it is.' }),
-      h('div', { class: 'pick-grid' }, all.map(function (s) {
+      h('p', { class: 'pick-core' }, h('span', { class: 'label', text: 'Included for everyone' }),
+        h('span', { text: (state.config.sections || []).filter(function (s) { return S.isCore(s.id); }).map(function (s) { return s.title; }).join(' · ') })),
+      h('div', { class: 'pick-grid' }, all.filter(function (s) { return !S.isCore(s.id); }).map(function (s) {
         var on = picked(s.id), lock = isLocked(s.id);
         var num = (state.config.sections || []).indexOf(s) + 1;
         return h('button', { type: 'button', class: 'pick-card', 'aria-pressed': String(on), 'aria-disabled': lock ? 'true' : null, onClick: function () { if (!lock) toggle(s.id); } },
@@ -265,7 +267,7 @@
           h('span', { style: 'display:flex;flex-direction:column;gap:4px;min-width:0' },
             h('span', { style: 'display:flex;gap:10px;align-items:baseline' }, h('span', { class: 'label', text: pad(num) }), h('span', { style: 'font-size:17px;font-weight:600', text: s.title })),
             s.intro ? h('span', { style: 'font-size:14px;line-height:1.45', text: s.intro }) : null,
-            lock ? h('span', { class: 'label label-olive', style: 'margin-top:2px', text: studio ? 'Chosen for you' : 'Always included' }) : null));
+            lock ? h('span', { class: 'label label-olive', style: 'margin-top:2px', text: studio && state.settings.always_include.indexOf(s.id) < 0 ? 'Chosen for you' : 'Always included' }) : null));
       })),
       h('div', { class: 'step-foot' },
         h('button', { type: 'button', class: 'btn-text', onClick: function () { state.pickDraft = null; goStep(0); } }, '← ' + ((about[0] && about[0].title) || 'Back')),
