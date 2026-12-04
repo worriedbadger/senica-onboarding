@@ -104,7 +104,7 @@
         h('p', { text: 'Tell me about your business, your people and the feeling you want to create. I’ll take it from there.' }),
         state.notice ? h('p', { class: 'label', text: state.notice }) : null,
         h('button', { type: 'button', class: 'btn btn-olive', onClick: begin }, state.token ? 'Continue' : 'Let’s begin'),
-        h('p', { class: 'privacy', text: 'Your answers are stored securely and only used to prepare your brand work. They’re kept on servers in Australia.' })
+        h('p', { class: 'privacy', text: 'Your answers are stored securely and only used to prepare your brand work.' })
       ),
       h('section', { class: 'welcome-right' },
         h('div', { class: 'label', style: 'text-align:right', text: 'Kia ora' }),
