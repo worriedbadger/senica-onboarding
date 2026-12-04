@@ -100,6 +100,51 @@
     }, function () { return fallback; });
   }
 
+  // ── Choosing sections ──────────────────────────────────────
+  // A submission's `sections` is a list of section ids, or null for "every section".
+  // About you is always included.
+  var REQUIRED_SECTION = 'about';
+  var DEFAULT_SECTION_SETTINGS = {
+    picker_enabled: true,
+    always_include: ['wrapup'],
+    presets: [
+      { name: 'Full brand', sections: null },
+      { name: 'Brand refresh', sections: ['about', 'business', 'audience', 'personality', 'tone', 'visual', 'wrapup'] },
+      { name: 'Logo only', sections: ['about', 'personality', 'visual', 'wrapup'] },
+      { name: 'Voice only', sections: ['about', 'audience', 'tone', 'wrapup'] },
+      { name: 'Operations', sections: ['about', 'business', 'systems', 'wrapup'] }
+    ]
+  };
+  function sectionSettings(s) {
+    s = s || {};
+    var d = DEFAULT_SECTION_SETTINGS;
+    return {
+      picker_enabled: s.picker_enabled === undefined || s.picker_enabled === null ? d.picker_enabled : !!s.picker_enabled,
+      always_include: Array.isArray(s.always_include) ? s.always_include : d.always_include.slice(),
+      presets: Array.isArray(s.presets) ? s.presets : JSON.parse(JSON.stringify(d.presets))
+    };
+  }
+  // The config's sections that are in `ids` (null = all), in questionnaire order.
+  function chosenSections(config, ids) {
+    var all = (config && config.sections) || [];
+    if (!ids) return all.slice();
+    return all.filter(function (s) { return s.id === REQUIRED_SECTION || ids.indexOf(s.id) > -1; });
+  }
+  function sectionMinutes(sec) {
+    if (sec.minutes) return sec.minutes;
+    return Math.max(1, Math.round((sec.questions || []).length * 0.6));
+  }
+  function totalMinutes(secs) { return secs.reduce(function (t, s) { return t + sectionMinutes(s); }, 0); }
+  // Client notes on each section live in answers._notes, keyed by section id.
+  function sectionNote(answers, id) {
+    var n = answers && answers._notes;
+    return n && typeof n[id] === 'string' ? n[id].trim() : '';
+  }
+  // Does this section have any answers (or a note)?
+  function sectionTouched(sec, answers) {
+    return !!sectionNote(answers, sec.id) || (sec.questions || []).some(function (q) { return !isEmpty((answers || {})[q.id]); });
+  }
+
   var STATUS_LABELS = {
     in_progress: 'In progress', new: 'New', reviewing: 'Reviewing',
     proposal_sent: 'Proposal sent', active: 'Active', archived: 'Archived'
@@ -108,6 +153,8 @@
   window.Senica = {
     sb: sb, configured: !!sb, h: h, clear: clear, isVisible: isVisible, isEmpty: isEmpty,
     answerText: answerText, sliderBar: sliderBar, optionLabel: optionLabel,
-    formatDate: formatDate, loadQuestions: loadQuestions, STATUS_LABELS: STATUS_LABELS
+    formatDate: formatDate, loadQuestions: loadQuestions, STATUS_LABELS: STATUS_LABELS,
+    REQUIRED_SECTION: REQUIRED_SECTION, sectionSettings: sectionSettings, chosenSections: chosenSections,
+    sectionMinutes: sectionMinutes, totalMinutes: totalMinutes, sectionNote: sectionNote, sectionTouched: sectionTouched
   };
 })();

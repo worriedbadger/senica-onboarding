@@ -18,7 +18,9 @@ It's plain HTML, CSS and JavaScript (no build step), hosted on **Netlify**, with
    - Name: `senica-onboarding`
    - Region: **Sydney** (closest to New Zealand)
    - Choose a database password and keep it somewhere safe.
-2. When it's ready, open **SQL Editor → New query**, paste in the whole of [`supabase/schema.sql`](supabase/schema.sql) and click **Run**. You should see "Success".
+2. When it's ready, open **SQL Editor → New query**, paste in the whole of [`supabase/schema.sql`](supabase/schema.sql) and click **Run**. You should see "Success". Then do the same with [`supabase/update-sections.sql`](supabase/update-sections.sql).
+
+   **Already set up before December 2026?** Run just `supabase/update-sections.sql` once (SQL Editor → New query → paste → Run). It adds choosing sections, presets and section notes, and is safe to run twice.
 
 ### 2. Connect the app to Supabase
 1. In Supabase, open **Project Settings → API** (or **Connect**).
@@ -70,12 +72,15 @@ Supabase pauses free projects after a week with no activity. A free daily check 
 ---
 
 ## Day to day
-- **Send clients** your site address (Dashboard → **Copy questionnaire link**).
+- **Send clients** your site address (Dashboard → **Copy questionnaire link**). Clients pick which sections they need after *About you* (turn this off in Settings).
+- **New client link** (Submissions page) makes a private link with just the sections that client needs: start from a preset such as *Logo only*, tick or untick sections, and optionally let them add more. On a client's page, **+ Add a section** adds more later.
 - **New submission** → you get an email with a button straight to that client.
 - **Status labels**: New → Reviewing → Proposal sent → Active → Archived. Clients still filling it in show as *In progress*.
 - **Copy brief** on a client page copies everything — headings, answers and your private notes at the end — ready to paste into Notion.
 - **Questions** page: reword, reorder, add or delete questions and sections, edit word lists and sliders, mark questions as required, or show them to new brands / refreshes only. Click **Publish changes**. Answers clients already gave are never lost.
-- **Settings**: where alerts go, and the contact email shown on the thank-you page.
+- **Settings**: where alerts go, the contact email shown on the thank-you page, whether clients can pick their sections, which sections are always included, and your presets.
+- **Notes on this section**: every section ends with an optional notes box for the client. Their notes show on the review screen, the client page and in every export.
+- If you've edited the questions in the **Questions** page before, the new *Systems & processes* section won't appear automatically — click **Reset** there to get the new defaults (this replaces your edits), or add the section yourself.
 
 ## Files
 ```
@@ -90,6 +95,7 @@ assets/css/                   styles (Grove Sky palette)
 assets/img/                   logo and wheat illustrations
 netlify/functions/            new-submission email
 supabase/schema.sql           database, security rules and storage
+supabase/update-sections.sql  adds choosing sections, presets and section notes
 ```
 
 ## Privacy

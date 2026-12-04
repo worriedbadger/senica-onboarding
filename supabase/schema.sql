@@ -1,6 +1,6 @@
 -- Senica onboarding — database setup
 -- Paste this whole file into Supabase → SQL Editor → New query, then click Run.
--- Safe to run once on a new project.
+-- Safe to run once on a new project. Then run update-sections.sql the same way.
 
 create extension if not exists pgcrypto;
 

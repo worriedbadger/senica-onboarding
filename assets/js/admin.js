@@ -20,6 +20,19 @@
   }
   function questionnaireLink() { return new URL('../', location.href).href; }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function clientLink(token) { return questionnaireLink() + '?t=' + token; }
+  // "Not started" = a link you created that the client hasn't opened and saved yet.
+  function notStarted(sub) { return sub.status === 'in_progress' && (sub.answers || {})._step === undefined; }
+  function statusLabel(sub) { return notStarted(sub) ? 'Not started' : (S.STATUS_LABELS[sub.status] || sub.status); }
+  function sameSet(a, b) { return a.length === b.length && a.every(function (x) { return b.indexOf(x) > -1; }); }
+  // Which preset (if any) matches a list of section ids.
+  function presetName(ids, presets) {
+    var all = (state.config.sections || []).map(function (x) { return x.id; });
+    var norm = function (l) { return l ? l.filter(function (x) { return all.indexOf(x) > -1; }) : all; };
+    var match = (presets || []).filter(function (p) { return sameSet(norm(p.sections), norm(ids)); })[0];
+    return match ? match.name : '';
+  }
+  function getSectionSettings() { return api.getSettings().then(function (s) { return S.sectionSettings(s); }, function () { return S.sectionSettings(null); }); }
   function confirmBox(title, body, yesLabel) {
     return new Promise(function (resolve) {
       var close = function (v) { back.remove(); resolve(v); };
@@ -40,6 +53,7 @@
     if (hsh.indexOf('client-') === 0) return detailView(hsh.slice(7));
     if (hsh === 'questions') return editorView();
     if (hsh === 'settings') return settingsView();
+    if (hsh === 'new-link') return newLinkView();
     return listView();
   }
   function go(name) { if (location.hash === '#' + name) route(); else location.hash = name; }
@@ -62,8 +76,8 @@
 
   // ── Submissions list ────────────────────────────────────────
   function progressOf(sub) {
-    var secs = (state.config.sections || []);
-    var done = secs.filter(function (s) { return (s.questions || []).some(function (q) { return !S.isEmpty((sub.answers || {})[q.id]); }); }).length;
+    var secs = S.chosenSections(state.config, sub.sections || null);
+    var done = notStarted(sub) ? 0 : secs.filter(function (s) { return S.sectionTouched(s, sub.answers || {}); }).length;
     return { done: done, total: secs.length };
   }
   function listView() {
@@ -86,7 +100,8 @@
         h('div', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap' },
           h('label', { class: 'search' }, svgEl(SEARCH), searchInput),
           h('button', { type: 'button', class: 'btn btn-ghost', style: 'font-size:16px;padding:10px 20px', disabled: !rows.length, onClick: function () { downloadCsv(allClientsCsv(rows), 'senica-submissions-' + today() + '.csv'); } }, 'Download for Excel'),
-          h('button', { type: 'button', class: 'btn btn-primary', style: 'font-size:16px;padding:10px 20px', onClick: function () { copy(questionnaireLink(), 'Questionnaire link copied'); } }, 'Copy questionnaire link'))));
+          h('button', { type: 'button', class: 'btn btn-ghost', style: 'font-size:16px;padding:10px 20px', onClick: function () { copy(questionnaireLink(), 'Questionnaire link copied'); } }, 'Copy questionnaire link'),
+          h('a', { class: 'btn btn-primary', href: '#new-link', style: 'font-size:16px;padding:10px 20px' }, 'New client link'))));
       var filters = ['all'].concat(STATUSES);
       main.appendChild(h('div', { class: 'chips' }, filters.map(function (f) {
         var n = f === 'all' ? state.subs.length : state.subs.filter(function (s) { return s.status === f; }).length;
@@ -108,7 +123,7 @@
               h('span', { style: 'font-size:13px', text: [s.client_name, s.client_email].filter(Boolean).join(' · ') || 'No contact details yet' })),
             h('span', { style: 'font-size:14px', text: s.submitted_at ? S.formatDate(s.submitted_at) : '—' }),
             h('span', { class: 'label', style: 'font-size:11px' }, h('span', { class: 'mini-bar' }, h('span', { style: 'width:' + Math.round(p.done / Math.max(1, p.total) * 100) + '%' })), p.done + '/' + p.total),
-            h('span', null, h('span', { class: 'status ' + s.status, text: S.STATUS_LABELS[s.status] || s.status })),
+            h('span', null, h('span', { class: 'status ' + (notStarted(s) ? 'not_started' : s.status), text: statusLabel(s) })),
             svgEl(ARROW));
         })));
     }
@@ -120,12 +135,14 @@
     var lines = ['# ' + (sub.business_name || 'Unnamed business'), ''];
     var contact = [sub.client_name, sub.client_email, a.contact_phone].filter(Boolean).join(' · ');
     if (contact) lines.push('**Contact:** ' + contact);
-    lines.push('**Status:** ' + (S.STATUS_LABELS[sub.status] || sub.status) + (sub.submitted_at ? ' · Submitted ' + S.formatDate(sub.submitted_at) : ''), '');
+    lines.push('**Status:** ' + statusLabel(sub) + (sub.submitted_at ? ' · Submitted ' + S.formatDate(sub.submitted_at) : ''), '');
     allSections(sub).forEach(function (sec) {
       var qs = sec.questions.filter(function (q) { return !S.isEmpty(a[q.id]); });
-      if (!qs.length) return;
+      var note = S.sectionNote(a, sec.id);
+      if (!qs.length && !note) return;
       lines.push('## ' + sec.title, '');
       qs.forEach(function (q) { lines.push('**' + q.label + '**', S.answerText(q, a[q.id]), ''); });
+      if (note) lines.push('> **Client’s note:** ' + note.replace(/\n/g, '\n> '), '');
     });
     lines.push('## Studio notes (private)', '', (sub.notes && sub.notes.trim()) ? sub.notes.trim() : '_No notes yet._');
     return lines.join('\n');
@@ -173,10 +190,12 @@
     var rows = [['Section', 'Question', 'Answer'],
       ['Client', 'Business', sub.business_name || ''],
       ['Client', 'Contact', [sub.client_name, sub.client_email, a.contact_phone].filter(Boolean).join(' · ')],
-      ['Client', 'Status', S.STATUS_LABELS[sub.status] || sub.status],
+      ['Client', 'Status', statusLabel(sub)],
       ['Client', 'Submitted', sub.submitted_at ? S.formatDate(sub.submitted_at) : 'Not submitted yet']];
     allSections(sub).forEach(function (sec) {
       sec.questions.forEach(function (q) { if (!S.isEmpty(a[q.id])) rows.push([sec.title, q.label, cellText(q, a[q.id])]); });
+      var note = S.sectionNote(a, sec.id);
+      if (note) rows.push([sec.title, 'Client’s note', note]);
     });
     rows.push(['Studio notes (private)', 'Notes', (sub.notes || '').trim()]);
     return rows;
@@ -184,11 +203,14 @@
   function allClientsCsv(subs) {
     var cols = [], seen = {};
     (state.config.sections || []).forEach(function (sec) { (sec.questions || []).forEach(function (q) { if (!seen[q.id]) { seen[q.id] = 1; cols.push(q); } }); });
-    var head = ['Business', 'Client', 'Email', 'Status', 'Submitted'].concat(cols.map(function (q) { return q.label; }), ['Studio notes (private)']);
+    var secs = state.config.sections || [];
+    var head = ['Business', 'Client', 'Email', 'Status', 'Submitted', 'Sections'].concat(cols.map(function (q) { return q.label; }),
+      secs.map(function (sec) { return 'Client’s note: ' + sec.title; }), ['Studio notes (private)']);
     return [head].concat(subs.map(function (s) {
       var a = s.answers || {};
-      return [s.business_name || '', s.client_name || '', s.client_email || '', S.STATUS_LABELS[s.status] || s.status, s.submitted_at ? S.formatDate(s.submitted_at) : '']
-        .concat(cols.map(function (q) { return cellText(q, a[q.id]); }), [(s.notes || '').trim()]);
+      return [s.business_name || '', s.client_name || '', s.client_email || '', statusLabel(s), s.submitted_at ? S.formatDate(s.submitted_at) : '',
+        s.sections ? S.chosenSections(state.config, s.sections).map(function (x) { return x.title; }).join(', ') : 'All']
+        .concat(cols.map(function (q) { return cellText(q, a[q.id]); }), secs.map(function (sec) { return S.sectionNote(a, sec.id); }), [(s.notes || '').trim()]);
     }));
   }
 
@@ -244,8 +266,9 @@
     var n = 0;
     var secs = allSections(sub).map(function (sec) {
       var qs = sec.questions.filter(function (q) { return !PRINT_SKIP[q.id] && !S.isEmpty(a[q.id]); });
+      var note = S.sectionNote(a, sec.id);
       n++;
-      if (!qs.length) return null;
+      if (!qs.length && !note) return null;
       var body = [], kv = null;
       qs.forEach(function (q) {
         if (q.type === 'short' || q.type === 'choice') {
@@ -256,6 +279,7 @@
           body.push(h('div', { class: 'pb-qa' }, h('div', { class: 'q', text: q.label }), printAnswer(q, a[q.id], waits)));
         }
       });
+      if (note) body.push(h('div', { class: 'pb-note' }, h('span', { class: 'label', text: 'Client’s note' }), h('p', { text: note })));
       return h('section', null, h('h2', null, h('span', { class: 'num', text: sec.id === '_other' ? '··' : pad(n) }), sec.title), body);
     });
 
@@ -264,7 +288,7 @@
         h('header', { class: 'pb-head' }, h('img', { src: IMG + 'logo-umber.png', alt: 'Senica' }),
           h('span', { class: 'label', text: 'Client brief · Exported ' + S.formatDate(new Date().toISOString()) })),
         h('div', { class: 'pb-title' },
-          h('div', { class: 'pb-row' }, h('h1', { text: sub.business_name || 'Unnamed business' }), h('span', { class: 'pill label', text: S.STATUS_LABELS[sub.status] || sub.status })),
+          h('div', { class: 'pb-row' }, h('h1', { text: sub.business_name || 'Unnamed business' }), h('span', { class: 'pill label', text: statusLabel(sub) })),
           h('div', { class: 'contact', text: [sub.client_name, a.contact_role, sub.client_email, a.contact_phone].filter(Boolean).join(' · ') })),
         facts.length ? h('div', { class: 'pb-facts', style: 'grid-template-columns:repeat(' + facts.length + ',minmax(0,1fr))' }, facts.map(function (f) { return h('div', null, h('span', { class: 'label', text: f[0] }), h('span', { text: f[1] })); })) : null),
       h('div', { class: 'pb-col pb-measure' }, secs),
@@ -347,10 +371,11 @@
     });
   }
 
-  // Current sections, plus any answers to questions that have since been removed.
+  // The client's sections (plus any other section they've answered), plus answers to questions that have since been removed.
   function allSections(sub) {
-    var a = sub.answers || {}, known = {};
-    var secs = (state.config.sections || []).map(function (s) { (s.questions || []).forEach(function (q) { known[q.id] = 1; }); return s; });
+    var a = sub.answers || {}, known = {}, chosen = S.chosenSections(state.config, sub.sections || null);
+    (state.config.sections || []).forEach(function (s) { (s.questions || []).forEach(function (q) { known[q.id] = 1; }); });
+    var secs = (state.config.sections || []).filter(function (s) { return chosen.indexOf(s) > -1 || S.sectionTouched(s, a); });
     var extra = Object.keys(a).filter(function (k) { return k[0] !== '_' && !known[k] && !S.isEmpty(a[k]); })
       .map(function (k) { return { id: k, type: Array.isArray(a[k]) ? 'words' : 'long', label: k.replace(/_/g, ' ') }; });
     if (extra.length) secs = secs.concat([{ id: '_other', title: 'Other answers', questions: extra }]);
@@ -378,11 +403,15 @@
           sub.submitted_at ? 'Submitted ' + S.formatDate(sub.submitted_at) : 'Not submitted yet', h('br'),
           a.brand_type === 'refresh' ? 'Brand refresh' : (a.brand_type === 'new' ? 'New brand' : ''))));
 
+      main.appendChild(sectionsBox(sub, function () { draw(sub); }));
+
       var answersCol = h('div', { class: 'answers' }, allSections(sub).map(function (sec, i) {
         var qs = sec.questions.filter(function (q) { return !S.isEmpty(a[q.id]); });
-        if (!qs.length) return null;
+        var note = S.sectionNote(a, sec.id);
+        if (!qs.length && !note) return null;
         return h('section', null, h('h2', null, h('span', { class: 'label', text: sec.id === '_other' ? '··' : pad(i + 1) }), sec.title),
-          qs.map(function (q) { return h('div', { class: 'qa' }, h('div', { class: 'q', text: q.label }), answerView(q, a[q.id])); }));
+          qs.map(function (q) { return h('div', { class: 'qa' }, h('div', { class: 'q', text: q.label }), answerView(q, a[q.id])); }),
+          note ? h('div', { class: 'client-note' }, h('span', { class: 'label', text: 'Client’s note' }), h('span', { text: note })) : null);
       }));
       if (!answersCol.children.length) answersCol.appendChild(h('p', { class: 'muted', text: 'No answers yet.' }));
 
@@ -493,7 +522,7 @@
               api.resetQuestions().then(function () { state.config = window.SENICA_DEFAULT_QUESTIONS; ed.draft = JSON.parse(JSON.stringify(state.config)); ed.dirty = false; ed.sec = ed.q = 0; draw(); toast('Questions reset'); });
             });
           } }, 'Reset'),
-          h('button', { type: 'button', class: 'btn btn-olive', style: 'font-size:16px;padding:10px 22px', disabled: !ed.dirty, onClick: function () {
+          h('button', { type: 'button', class: 'btn btn-primary', style: 'font-size:16px;padding:10px 22px', disabled: !ed.dirty, onClick: function () {
             api.saveQuestions(ed.draft).then(function () { state.config = JSON.parse(JSON.stringify(ed.draft)); ed.dirty = false; draw(); toast('Published — clients now see these questions'); }, function (e) { toast('Couldn’t save: ' + e.message); });
           } }, 'Publish changes'))));
 
@@ -580,76 +609,270 @@
     }
   }
 
+  // ── New client link ─────────────────────────────────────────
+  function newLinkView() {
+    var main = h('main', { class: 'view' }, h('p', { text: 'Loading…' }));
+    layout('submissions', main);
+    var secs = state.config.sections || [];
+    var f = { business: '', client: '', picked: null, canAdd: false, created: null, error: '' };
+    getSectionSettings().then(function (st) {
+      var locked = function (id) { return id === S.REQUIRED_SECTION || st.always_include.indexOf(id) > -1; };
+      var start = st.presets.filter(function (p) { return p.sections; })[0];
+      f.picked = (start ? start.sections : secs.map(function (x) { return x.id; })).slice();
+      draw();
+
+      function ids() { return secs.filter(function (x) { return locked(x.id) || f.picked.indexOf(x.id) > -1; }).map(function (x) { return x.id; }); }
+      function draw() {
+        S.clear(main);
+        var chosen = S.chosenSections(state.config, ids());
+        var matched = presetName(ids(), st.presets) || 'Custom';
+        var input = function (key, label, opt, autoc) {
+          return h('label', { class: 'field' }, h('span', { class: 'label' }, label, opt ? h('span', { style: 'font-weight:400;letter-spacing:0;text-transform:none', text: ' · optional' }) : null),
+            h('input', { class: 'input', type: 'text', value: f[key], autocomplete: autoc, onInput: function (e) { f[key] = e.target.value; if (f.created) { f.created = null; draw(); } } }));
+        };
+        main.appendChild(h('a', { href: '#submissions', style: 'font-size:14px;text-decoration:none', text: '← All submissions' }));
+        main.appendChild(h('div', { style: 'padding-bottom:18px;border-bottom:1px solid var(--umber)' },
+          h('h1', { class: 'serif', style: 'margin:0;font-weight:500;font-size:44px;letter-spacing:-1px;line-height:1.05', text: 'New client link' }),
+          h('p', { style: 'margin:8px 0 0;font-size:15px', text: 'Choose the sections this client needs. They’ll only see those.' })));
+        var form = h('div', { style: 'display:flex;flex-direction:column;gap:22px;min-width:0' },
+          h('div', { class: 'two-col' }, input('business', 'Business name', false, 'organization'), input('client', 'Client name', true, 'off')),
+          h('div', { style: 'display:flex;flex-direction:column;gap:8px' }, h('span', { class: 'label', text: 'Start from a preset' }),
+            h('div', { class: 'chips' }, st.presets.map(function (p) {
+              return h('button', { type: 'button', class: 'chip', 'aria-pressed': String(matched === p.name), onClick: function () {
+                f.picked = (p.sections || secs.map(function (x) { return x.id; })).slice(); f.created = null; draw();
+              } }, p.name);
+            }).concat([h('span', { class: 'chip chip-static', 'aria-pressed': String(matched === 'Custom'), text: 'Custom' })]))),
+          h('fieldset', { class: 'sec-fieldset' }, h('legend', { class: 'label', text: 'Sections' }),
+            h('div', { class: 'sec-checks' }, secs.map(function (x, i) {
+              var lock = locked(x.id), on = lock || f.picked.indexOf(x.id) > -1;
+              return h('label', { class: 'sec-check' },
+                h('input', { type: 'checkbox', checked: on, disabled: lock, onChange: function () {
+                  f.picked = on ? f.picked.filter(function (y) { return y !== x.id; }) : f.picked.concat([x.id]); f.created = null; draw();
+                } }),
+                h('span', { class: 'label', style: 'width:22px', text: pad(i + 1) }), h('span', { style: 'flex:1', text: x.title }),
+                lock ? h('span', { class: 'label label-olive', style: 'font-size:11px', text: 'Always' }) : null);
+            }))),
+          h('label', { style: 'display:flex;align-items:center;gap:12px;font-size:15px' },
+            h('input', { type: 'checkbox', checked: f.canAdd, style: 'width:18px;height:18px;accent-color:var(--olive-deep);margin:0', onChange: function (e) { f.canAdd = e.target.checked; } }),
+            'Let them add more sections themselves'));
+        var aside = h('aside', { class: 'link-aside' },
+          h('span', { class: 'serif', style: 'font-size:22px', text: 'Their questionnaire' }),
+          h('div', { style: 'display:flex;flex-direction:column;gap:4px' },
+            h('span', { class: 'serif', style: 'font-size:32px;line-height:1', text: chosen.length + ' sections' }),
+            h('span', { style: 'font-size:14px', text: 'About ' + S.totalMinutes(chosen) + ' minutes for them' })),
+          h('div', { style: 'font-size:14px;line-height:1.5', text: chosen.map(function (x) { return x.title; }).join(' · ') }),
+          f.error ? h('p', { class: 'error-text', role: 'alert', style: 'margin:0', text: f.error }) : null,
+          f.created ? h('div', { class: 'link-made' },
+            h('span', { class: 'label', text: 'Link for ' + (f.business.trim() || 'this client') }),
+            h('div', { class: 'link-box-made', text: clientLink(f.created.token) }),
+            h('button', { type: 'button', class: 'btn btn-primary', onClick: function (e) { copy(clientLink(f.created.token), 'Link copied'); e.currentTarget.textContent = 'Copied ✓'; } }, 'Copy link'),
+            h('span', { style: 'font-size:13px' }, 'It’s on your Submissions list as ', h('em', { text: 'Not started' }), '. ',
+              h('a', { href: '#client-' + f.created.id, text: 'Open their page' }))) :
+          h('button', { type: 'button', class: 'btn btn-primary btn-big', onClick: function (e) {
+            if (!f.business.trim()) { f.error = 'Add a business name so you can find them later.'; draw(); return; }
+            var btn = e.currentTarget; btn.disabled = true; btn.textContent = 'Creating…';
+            var answers = { business_name: f.business.trim() }; if (f.client.trim()) answers.contact_name = f.client.trim();
+            var all = ids().length === secs.length;
+            api.createLink({ business_name: f.business.trim(), client_name: f.client.trim(), answers: answers, sections: all ? null : ids(), can_add: f.canAdd })
+              .then(function (r) { f.created = r; f.error = ''; draw(); }, function (x) { f.error = 'Couldn’t create the link: ' + x.message; draw(); });
+          } }, 'Create link'));
+        main.appendChild(h('div', { class: 'new-link-grid' }, form, aside));
+      }
+    });
+  }
+
+  // The client page's Sections box: which sections they have, and adding more.
+  function sectionsBox(sub, redraw) {
+    var a = sub.answers || {};
+    var chosen = S.chosenSections(state.config, sub.sections || null);
+    var rest = (state.config.sections || []).filter(function (x) { return chosen.indexOf(x) < 0; });
+    var open = sub._addOpen;
+    var who = sub.sections_by === 'studio' ? 'Set by you' : (sub.sections_by === 'client' ? 'Chosen by the client' : 'All sections');
+    var canAdd = sub.status === 'in_progress' && rest.length > 0;
+    var first = String(sub.client_name || '').trim().split(/\s+/)[0];
+    return h('section', { class: 'sections-box', 'aria-labelledby': 'sec-title' },
+      h('div', { style: 'display:flex;justify-content:space-between;align-items:baseline;gap:16px' },
+        h('h2', { id: 'sec-title', class: 'serif', style: 'margin:0;font-weight:500;font-size:22px', text: 'Sections' }),
+        h('span', { class: 'label label-olive', text: who })),
+      h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;align-items:center' },
+        chosen.map(function (x) {
+          var done = !notStarted(sub) && S.sectionTouched(x, a);
+          var st = done ? 'Done' : (sub.status === 'in_progress' ? 'Not started' : 'No answers');
+          return h('span', { class: 'sec-chip' + (done ? ' done' : '') }, x.title, h('span', { class: 'label', style: 'font-size:11px;letter-spacing:1.4px', text: st }));
+        }),
+        canAdd ? h('button', { type: 'button', class: 'chip chip-add', 'aria-expanded': String(!!open), onClick: function () { sub._addOpen = !open; redraw(); } }, '+ Add a section') : null),
+      canAdd && open ? h('div', { style: 'display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:1px solid var(--line)' },
+        h('span', { style: 'font-size:14px', text: 'Add sections to ' + (first ? first + '’s' : 'their') + ' questionnaire. Answers so far stay as they are, and they’ll see the new sections next time they open their link.' }),
+        h('div', { class: 'chips' }, rest.map(function (x) {
+          return h('button', { type: 'button', class: 'chip', onClick: function () {
+            var ids = chosen.concat([x]).map(function (y) { return y.id; });
+            var order = (state.config.sections || []).map(function (y) { return y.id; });
+            ids.sort(function (p, q) { return order.indexOf(p) - order.indexOf(q); });
+            var patch = { sections: ids.length === order.length ? null : ids };
+            if (!sub.sections_by) patch.sections_by = 'studio';
+            api.update(sub.id, patch).then(function () { Object.assign(sub, patch); toast(x.title + ' added'); redraw(); }, function () { toast('Couldn’t add that section'); });
+          } }, '+ ' + x.title);
+        }))) : null);
+  }
+
   // ── Settings ────────────────────────────────────────────────
   function settingsView() {
-    var main = h('main', { class: 'view', style: 'max-width:720px' }, h('p', { text: 'Loading…' }));
+    var main = h('main', { class: 'view' }, h('p', { text: 'Loading…' }));
     layout('settings', main);
-    api.getSettings().then(function (s) {
-      s = s || {};
+    api.getSettings().then(function (raw) {
+      raw = raw || {};
+      var st = S.sectionSettings(raw);
+      var secs = state.config.sections || [];
+      var editing = null; // index of the preset being edited, or 'new'
+      var saveSections = function (msg) {
+        return api.saveSettings({ picker_enabled: st.picker_enabled, always_include: st.always_include, presets: st.presets })
+          .then(function () { toast(msg || 'Saved'); }, function (e) { toast('Couldn’t save: ' + e.message); });
+      };
       S.clear(main);
-      var alert = h('input', { class: 'input', type: 'email', value: s.alert_email || '', id: 'alert-email' });
-      var contact = h('input', { class: 'input', type: 'email', value: s.contact_email || '', id: 'contact-email' });
-      main.appendChild(h('div', null, h('div', { class: 'label label-olive', style: 'margin-bottom:6px', text: 'Studio' }), h('h1', { text: 'Settings' })));
-      main.appendChild(h('div', { class: 'field' }, h('label', { class: 'q-label', for: 'alert-email', text: 'Send new-submission alerts to' }),
-        h('div', { class: 'q-help', text: 'You’ll get an email here each time a client submits.' }), alert));
-      main.appendChild(h('div', { class: 'field' }, h('label', { class: 'q-label', for: 'contact-email', text: 'Contact email shown to clients' }),
-        h('div', { class: 'q-help', text: 'Appears as “Questions?” on the thank-you page.' }), contact));
-      main.appendChild(h('button', { type: 'button', class: 'btn btn-olive', style: 'align-self:flex-start', onClick: function () {
-        var ok = function (v) { return !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); };
-        if (!ok(alert.value.trim()) || !ok(contact.value.trim())) { toast('Check the email addresses'); return; }
-        api.saveSettings({ alert_email: alert.value.trim(), contact_email: contact.value.trim() }).then(function () { toast('Settings saved'); }, function (e) { toast('Couldn’t save: ' + e.message); });
-      } }, 'Save settings'));
-      main.appendChild(h('div', { class: 'panel', style: 'margin-top:12px' },
-        h('span', { class: 'label', text: 'Your questionnaire link' }),
-        h('span', { style: 'font-family:var(--mono);font-size:14px;word-break:break-all', text: questionnaireLink() }),
-        h('button', { type: 'button', class: 'btn btn-primary', style: 'align-self:flex-start', onClick: function () { copy(questionnaireLink(), 'Questionnaire link copied'); } }, 'Copy link')));
+      var alert = h('input', { class: 'input', type: 'email', value: raw.alert_email || '', id: 'alert-email', 'aria-describedby': 'alert-help' });
+      var contact = h('input', { class: 'input', type: 'email', value: raw.contact_email || '', id: 'contact-email', 'aria-describedby': 'contact-help' });
+      var saved = h('span', { class: 'label label-olive', role: 'status' });
+      main.appendChild(h('div', { style: 'padding-bottom:18px;border-bottom:1px solid var(--umber)' },
+        h('div', { class: 'label label-olive', style: 'margin-bottom:6px', text: 'Studio' }), h('h1', { text: 'Settings' })));
+      main.appendChild(h('div', { class: 'settings-grid' },
+        h('section', { class: 'settings-col' },
+          h('h2', { class: 'serif settings-h2', text: 'Emails' }),
+          h('div', { class: 'field' }, h('label', { class: 'set-label', for: 'alert-email', text: 'Send new-submission alerts to' }),
+            h('div', { id: 'alert-help', style: 'font-size:14px', text: 'You’ll get an email here each time a client submits.' }), alert),
+          h('div', { class: 'field' }, h('label', { class: 'set-label', for: 'contact-email', text: 'Contact email shown to clients' }),
+            h('div', { id: 'contact-help', style: 'font-size:14px', text: 'Appears as “Questions?” on the thank-you page.' }), contact),
+          h('div', { style: 'display:flex;align-items:center;gap:18px' },
+            h('button', { type: 'button', class: 'btn btn-primary', onClick: function () {
+              var ok = function (v) { return !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); };
+              if (!ok(alert.value.trim()) || !ok(contact.value.trim())) { toast('Check the email addresses'); return; }
+              api.saveSettings({ alert_email: alert.value.trim(), contact_email: contact.value.trim() }).then(function () { saved.textContent = 'Saved'; toast('Settings saved'); }, function (e) { toast('Couldn’t save: ' + e.message); });
+            } }, 'Save settings'), saved)),
+        h('aside', { class: 'link-aside' },
+          h('span', { class: 'label', text: 'Your questionnaire link' }),
+          h('div', { class: 'link-box-made', text: questionnaireLink() }),
+          h('span', { style: 'font-size:14px;line-height:1.5', text: 'Share this anywhere. Each client gets their own private link once they start.' }),
+          h('button', { type: 'button', class: 'btn btn-primary', onClick: function (e) { copy(questionnaireLink(), 'Questionnaire link copied'); e.currentTarget.textContent = 'Copied ✓'; } }, 'Copy link'))));
+
+      var sectionsArea = h('div', { class: 'settings-grid even' });
+      main.appendChild(sectionsArea);
+      drawSections();
+
+      function drawSections() {
+        S.clear(sectionsArea);
+        var on = st.picker_enabled;
+        sectionsArea.appendChild(h('section', { class: 'settings-col' },
+          h('h2', { class: 'serif settings-h2', text: 'Choosing sections' }),
+          h('div', { style: 'display:flex;gap:14px;align-items:flex-start' },
+            h('button', { type: 'button', role: 'switch', class: 'switch', 'aria-checked': String(on), 'aria-labelledby': 'picker-label', onClick: function () { st.picker_enabled = !on; drawSections(); saveSections(st.picker_enabled ? 'Clients can pick their sections' : 'Clients see every section'); } }, h('span')),
+            h('span', { style: 'display:flex;flex-direction:column;gap:4px' },
+              h('span', { id: 'picker-label', class: 'set-label', text: 'Let clients pick their sections' }),
+              h('span', { style: 'font-size:14px;line-height:1.5' }, 'On your general questionnaire link, clients choose what they need help with after ', h('em', { text: 'About you' }), '. Links you create always use the sections you chose.'))),
+          h('div', { style: 'display:flex;flex-direction:column;gap:8px' },
+            h('span', { class: 'label', text: 'Always include' }),
+            h('div', { class: 'chips' },
+              h('span', { class: 'chip chip-static', 'aria-pressed': 'true', text: ((secs.filter(function (x) { return x.id === S.REQUIRED_SECTION; })[0] || {}).title || 'About you') + ' · required' }),
+              secs.filter(function (x) { return x.id !== S.REQUIRED_SECTION; }).map(function (x) {
+                var inc = st.always_include.indexOf(x.id) > -1;
+                return h('button', { type: 'button', class: 'chip', 'aria-pressed': String(inc), onClick: function () {
+                  st.always_include = inc ? st.always_include.filter(function (y) { return y !== x.id; }) : st.always_include.concat([x.id]);
+                  drawSections(); saveSections();
+                } }, x.title);
+              })),
+            h('span', { style: 'font-size:13px', text: 'Clients can’t untick these, and they’re in every link you create.' }))));
+
+        var list = h('div', { style: 'display:flex;flex-direction:column' });
+        st.presets.forEach(function (p, i) { list.appendChild(editing === i ? presetEditor(p, i) : presetRow(p, i)); });
+        if (editing === 'new') list.appendChild(presetEditor({ name: '', sections: [S.REQUIRED_SECTION].concat(st.always_include) }, 'new'));
+        sectionsArea.appendChild(h('section', { class: 'settings-col', style: 'gap:14px' },
+          h('div', { style: 'display:flex;justify-content:space-between;align-items:baseline' },
+            h('h2', { class: 'serif settings-h2', text: 'Presets' }),
+            h('button', { type: 'button', class: 'chip chip-add', onClick: function () { editing = 'new'; drawSections(); } }, '+ New preset')),
+          list));
+      }
+      function presetRow(p, i) {
+        var list = p.sections ? S.chosenSections(state.config, p.sections) : null;
+        return h('div', { class: 'preset-row' },
+          h('div', { style: 'display:flex;flex-direction:column;gap:3px;min-width:0' },
+            h('span', { style: 'font-size:16px;font-weight:600' }, p.name, h('span', { class: 'label', style: 'margin-left:8px', text: String(list ? list.length : secs.length) })),
+            h('span', { style: 'font-size:13px;line-height:1.45', text: list ? list.map(function (x) { return x.title; }).join(' · ') : 'All ' + secs.length + ' sections' })),
+          h('button', { type: 'button', class: 'small-btn', onClick: function () { editing = i; drawSections(); } }, 'Edit'));
+      }
+      function presetEditor(p, i) {
+        var name = h('input', { class: 'input', type: 'text', value: p.name, 'aria-label': 'Preset name', placeholder: 'Preset name' });
+        var picked = (p.sections || secs.map(function (x) { return x.id; })).slice();
+        var boxes = h('div', { class: 'sec-checks' }, secs.map(function (x, k) {
+          var lock = x.id === S.REQUIRED_SECTION;
+          return h('label', { class: 'sec-check' },
+            h('input', { type: 'checkbox', checked: lock || picked.indexOf(x.id) > -1, disabled: lock, onChange: function (e) {
+              picked = e.target.checked ? picked.concat([x.id]) : picked.filter(function (y) { return y !== x.id; });
+            } }), h('span', { class: 'label', style: 'width:22px', text: pad(k + 1) }), h('span', { text: x.title }));
+        }));
+        return h('div', { class: 'preset-edit' }, name, boxes,
+          h('div', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap' },
+            h('button', { type: 'button', class: 'btn btn-primary', style: 'min-height:40px;padding:8px 20px', onClick: function () {
+              var n = name.value.trim(); if (!n) { toast('Give the preset a name'); return; }
+              var ids = secs.filter(function (x) { return x.id === S.REQUIRED_SECTION || picked.indexOf(x.id) > -1; }).map(function (x) { return x.id; });
+              var preset = { name: n, sections: ids.length === secs.length ? null : ids };
+              if (i === 'new') st.presets.push(preset); else st.presets[i] = preset;
+              editing = null; drawSections(); saveSections('Preset saved');
+            } }, 'Save preset'),
+            h('button', { type: 'button', class: 'btn-text', onClick: function () { editing = null; drawSections(); } }, 'Cancel'),
+            i !== 'new' ? h('button', { type: 'button', class: 'small-btn danger', style: 'margin-left:auto', onClick: function () {
+              st.presets.splice(i, 1); editing = null; drawSections(); saveSections('Preset deleted');
+            } }, 'Delete') : null));
+      }
     });
   }
 
   // ── Sign in ─────────────────────────────────────────────────
-  function loginView(message) {
+  function authPage(form) {
     S.clear(app);
+    app.appendChild(h('div', { class: 'login' },
+      h('div', { class: 'login-left' }, h('img', { src: IMG + 'logo-almond.png', alt: 'Senica', style: 'height:36px;width:auto;align-self:flex-start' }),
+        h('img', { src: IMG + 'wheat-3-pair-almond.png', alt: '', class: 'login-art' }),
+        h('p', { class: 'serif', style: 'font-style:italic;font-size:26px;margin:0;text-align:center', text: 'Good brands are grown, not made.' })),
+      form));
+  }
+  function formMsg(el, text) { el.textContent = text || ''; el.hidden = !text; }
+  function loginView(message) {
     var email = h('input', { class: 'input', type: 'email', id: 'email', autocomplete: 'username', required: true });
     var pw = h('input', { class: 'input', type: 'password', id: 'pw', autocomplete: 'current-password', required: true });
-    var msg = h('p', { class: 'error-text', role: 'alert', text: message || '' });
-    var form = h('form', { class: 'login-form', onSubmit: function (e) {
-      e.preventDefault(); msg.textContent = '';
-      api.signIn(email.value.trim(), pw.value).then(start, function () { msg.textContent = 'That email and password didn’t match.'; });
+    var msg = h('p', { class: 'form-msg', role: 'alert' }); formMsg(msg, message);
+    authPage(h('form', { class: 'login-form', onSubmit: function (e) {
+      e.preventDefault(); formMsg(msg, '');
+      api.signIn(email.value.trim(), pw.value).then(start, function () { formMsg(msg, 'That email and password didn’t match.'); });
     } },
       h('div', { class: 'label label-olive', text: 'Studio dashboard' }),
-      h('h1', { class: 'serif', style: 'margin:0;font-weight:500;font-size:44px;line-height:1.05', text: 'Welcome back.' }),
+      h('h1', { class: 'serif', text: 'Welcome back.' }),
       api.mode === 'demo' ? h('p', { style: 'margin:0', text: 'Preview mode: type any email and password to look around.' }) : null,
       h('label', { class: 'field' }, h('span', { class: 'label', text: 'Email' }), email),
       h('label', { class: 'field' }, h('span', { class: 'label', text: 'Password' }), pw),
       msg,
-      h('button', { type: 'submit', class: 'btn btn-olive', style: 'align-self:flex-start' }, 'Sign in'),
-      h('button', { type: 'button', class: 'btn-text', style: 'align-self:flex-start;text-decoration:underline;font-size:14px', onClick: function () {
-        if (!email.value.trim()) { msg.textContent = 'Type your email first, then click this again.'; return; }
-        api.resetPassword(email.value.trim()).then(function () { msg.textContent = 'If that email has an account, a reset link is on its way.'; });
-      } }, 'Forgotten your password?'));
-    app.appendChild(h('div', { class: 'login' },
-      h('div', { class: 'login-left' }, h('img', { src: IMG + 'logo-almond.png', alt: 'Senica', style: 'height:36px;width:auto;align-self:flex-start' }),
-        h('img', { src: IMG + 'wheat-3-pair-almond.png', alt: '', style: 'max-height:380px;object-fit:contain' }),
-        h('p', { class: 'serif', style: 'font-style:italic;font-size:24px;margin:0', text: 'Good brands are grown, not made.' })),
-      form));
+      h('div', { class: 'login-actions' },
+        h('button', { type: 'submit', class: 'btn btn-primary btn-big' }, 'Sign in'),
+        h('button', { type: 'button', class: 'btn-text', style: 'text-decoration:underline', onClick: function () {
+          if (!email.value.trim()) { formMsg(msg, 'Type your email first, then click this again.'); email.focus(); return; }
+          api.resetPassword(email.value.trim()).then(function () { formMsg(msg, 'If that email has an account, a reset link is on its way.'); });
+        } }, 'Forgotten your password?'))));
   }
 
   // ── New password (from a reset email) ───────────────────────
   var recovering = false;
   function newPasswordView() {
     recovering = true;
-    S.clear(app);
-    var pw = h('input', { class: 'input', type: 'password', id: 'npw', autocomplete: 'new-password', minlength: 8, required: true });
-    var msg = h('p', { class: 'error-text', role: 'alert' });
-    app.appendChild(h('form', { class: 'login-form', style: 'margin:0 auto', onSubmit: function (e) {
+    var pw = h('input', { class: 'input', type: 'password', id: 'npw', autocomplete: 'new-password', minlength: 8, required: true, 'aria-describedby': 'npw-help' });
+    var msg = h('p', { class: 'form-msg', role: 'alert', hidden: true });
+    authPage(h('form', { class: 'login-form', onSubmit: function (e) {
       e.preventDefault();
-      if (pw.value.length < 8) { msg.textContent = 'Use at least 8 characters.'; return; }
+      if (pw.value.length < 8) { formMsg(msg, 'Use at least 8 characters.'); return; }
       api.updatePassword(pw.value).then(function () { recovering = false; try { history.replaceState(null, '', location.pathname); } catch (x) {} toast('Password updated'); start(); },
-        function (x) { msg.textContent = 'Couldn’t update password: ' + x.message; });
+        function (x) { formMsg(msg, 'Couldn’t update password: ' + x.message); });
     } },
-      h('h1', { class: 'serif', style: 'margin:0;font-weight:500;font-size:40px', text: 'Choose a new password' }),
-      h('label', { class: 'field' }, h('span', { class: 'label', text: 'New password' }), pw), msg,
-      h('button', { type: 'submit', class: 'btn btn-olive', style: 'align-self:flex-start' }, 'Save password')));
+      h('div', { class: 'label label-olive', text: 'From your reset email' }),
+      h('h1', { class: 'serif', text: 'Choose a new password' }),
+      h('label', { class: 'field' }, h('span', { class: 'label', text: 'New password' }), pw, h('span', { id: 'npw-help', style: 'font-size:14px', text: 'At least 8 characters.' })),
+      msg,
+      h('div', { class: 'login-actions' }, h('button', { type: 'submit', class: 'btn btn-primary btn-big' }, 'Save password'))));
   }
   if (api.onRecovery) api.onRecovery(newPasswordView);
 

@@ -8,8 +8,8 @@
 .welcome-left .btn-almond { align-self: flex-start; }
 .welcome-left :focus-visible { outline-color: var(--almond); }
 .welcome-right { background: var(--cloud); padding: 56px 64px; display: flex; flex-direction: column; gap: 28px; }
-.welcome-art { flex: 1 1 0; min-height: 160px; width: 100%; object-fit: contain; }
-.welcome-quote { margin: -8px 0 0; font-family: var(--serif); font-variation-settings: 'SOFT' 100; font-style: italic; font-size: 26px; line-height: 1.3; text-align: center; }
+.welcome-art { flex: 1 1 0; min-height: 160px; width: 100%; object-fit: contain; margin-top: -20px; }
+.welcome-quote { margin: -8px 0 20px; font-family: var(--serif); font-variation-settings: 'SOFT' 100; font-style: italic; font-size: 26px; line-height: 1.3; text-align: center; }
 .points { display: flex; flex-direction: column; }
 .points > div { display: grid; grid-template-columns: 56px minmax(0, 1fr); padding: 16px 0; border-top: 1px solid var(--umber); }
 .points > div:last-child { border-bottom: 1px solid var(--umber); }
@@ -38,8 +38,28 @@
 /* Review */
 .review-section { border-top: 1px solid var(--umber); padding-top: 18px; display: flex; flex-direction: column; gap: 12px; }
 .review-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-.review-head h2 { margin: 0; font-family: var(--serif); font-variation-settings: 'SOFT' 100; font-weight: 500; font-size: 24px; }
-.review-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 24px; font-size: 15px; padding: 6px 0; }
+.review-head h2 { margin: 0; display: flex; gap: 12px; align-items: baseline; font-family: var(--serif); font-variation-settings: 'SOFT' 100; font-weight: 500; font-size: 24px; }
+.review-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 24px; font-size: 15px; line-height: 1.5; padding: 4px 0; }
+.review-item .q { font-weight: 600; }
+.review-note { background: var(--cloud); border-radius: 10px; padding: 12px 16px; font-size: 15px; line-height: 1.5; display: flex; flex-direction: column; gap: 4px; white-space: pre-wrap; }
+
+/* Notes on each section */
+.notes-box { display: flex; flex-direction: column; gap: 8px; background: var(--cloud); border-radius: 14px; padding: 18px 20px; }
+.notes-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+.notes-head label { font-size: 16px; font-weight: 600; }
+.notes-box .textarea { background: var(--almond); font-size: 15px; }
+
+/* Choose your sections */
+.pick h1 em { font-style: italic; }
+.pick-all, .pick-card { display: flex; gap: 14px; align-items: flex-start; text-align: left; color: var(--umber); border: 1px solid var(--line); border-radius: 14px; background: transparent; cursor: pointer; font: inherit; }
+.pick-all { align-items: center; gap: 16px; padding: 16px 20px; border-color: var(--umber); }
+.pick-card { padding: 16px 18px; min-height: 92px; }
+.pick-all[aria-pressed="true"], .pick-card[aria-pressed="true"] { background: var(--cloud); border-color: var(--umber); }
+.pick-card[aria-disabled="true"] { cursor: default; }
+.pick-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.pick-box { width: 22px; height: 22px; flex: none; margin-top: 2px; border-radius: 6px; border: 1px solid var(--umber); color: var(--almond); display: flex; align-items: center; justify-content: center; }
+.pick-all .pick-box { margin-top: 0; width: 24px; height: 24px; }
+.pick-box.on { background: var(--olive-deep); border-color: var(--olive-deep); }
 .review-item .a { white-space: pre-wrap; }
 .review-item .a.empty { opacity: 0.5; font-style: italic; }
 .swatch { display: inline-block; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--line); vertical-align: -3px; margin-right: 6px; }
@@ -82,6 +102,7 @@
   .colour-circle { width: 88px; height: 88px; font-size: 32px; }
   .hex-input { width: 92px; }
   .review-item { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .pick-grid { grid-template-columns: minmax(0, 1fr); }
   .thanks { padding: 24px 20px; }
   .thanks-art { width: 180px; height: 230px; right: -30px; top: 10px; opacity: 0.6; }
   .thanks-card { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 22px 20px; }

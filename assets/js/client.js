@@ -7,12 +7,13 @@
   var WORDS = ['ONE','TWO','THREE','FOUR','FIVE','SIX','SEVEN','EIGHT','NINE','TEN','ELEVEN','TWELVE','THIRTEEN','FOURTEEN','FIFTEEN'];
   var MAX_FILE = 20 * 1024 * 1024;
 
-  var state = { config: null, token: null, answers: {}, step: 'welcome', submittedAt: null, contactEmail: '', errors: {}, notice: '' };
+  var state = { config: null, token: null, answers: {}, step: 'welcome', submittedAt: null, contactEmail: '', errors: {}, notice: '',
+    sections: null, sectionsBy: null, canAdd: false, settings: S.sectionSettings(null) };
   var saveTimer = null, saveEl = null;
 
   // ── Helpers ─────────────────────────────────────────────────
   function sections() {
-    return (state.config.sections || []).filter(function (s) {
+    return S.chosenSections(state.config, state.sections).filter(function (s) {
       return (s.questions || []).some(function (q) { return S.isVisible(q, state.answers); });
     });
   }
@@ -24,6 +25,9 @@
     if (api.mode === 'demo') { try { localStorage.setItem('senica_demo_last_token', state.token); } catch (e) {} }
   }
   function top() { window.scrollTo(0, 0); }
+  function goStep(step) { saveNow(); state.step = step; render(); top(); }
+  // Can this client choose their sections? On a link the studio made, only if the studio allowed it.
+  function pickerAllowed() { return state.sectionsBy === 'studio' ? state.canAdd : state.settings.picker_enabled; }
   function toast(msg) {
     var t = h('div', { class: 'toast', role: 'status', text: msg }); document.body.appendChild(t);
     setTimeout(function () { t.remove(); }, 2600);
@@ -82,6 +86,7 @@
     saveEl = h('span', { class: 'label save-state', text: state.token ? 'SAVED' : '' });
     if (state.step === 'welcome') app.appendChild(welcome());
     else if (state.step === 'review') app.appendChild(shell(review(), 'review'));
+    else if (state.step === 'pick') app.appendChild(shell(pickView(), 'pick'));
     else if (state.step === 'thanks') app.appendChild(thanks());
     else app.appendChild(shell(stepView(state.step), state.step));
     if (api.mode === 'demo') app.appendChild(h('div', { class: 'demo-badge label' }, 'Preview mode · saved in this browser only · ',
@@ -90,8 +95,12 @@
   }
 
   function welcome() {
+    var secs = sections(), mins = S.totalMinutes(secs);
+    var NUM = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
+    var count = NUM[secs.length] || String(secs.length);
+    var timeText = mins >= 20 ? (Math.floor(mins / 5) * 5 - 5) + '–' + (Math.floor(mins / 5) * 5 + 5) + ' minutes.' : 'About ' + mins + ' minutes.';
     var points = [
-      ['01', '20–30 minutes.', ' Ten short sections, most questions optional.'],
+      ['01', timeText, ' ' + count + ' short section' + (secs.length === 1 ? '' : 's') + ', most questions optional.'],
       ['02', 'Save as you go.', ' Grab your private link and finish later.'],
       ['03', 'I’ll be in touch', ' to talk next steps.']
     ];
@@ -103,7 +112,7 @@
         h('h1', null, 'Every brand starts with a ', h('em', { text: 'good' }), ' conversation.'),
         h('p', { text: 'Tell me about your business, your people and the feeling you want to create. I’ll take it from there.' }),
         state.notice ? h('p', { class: 'label', text: state.notice }) : null,
-        h('button', { type: 'button', class: 'btn btn-almond', onClick: begin }, state.token ? 'Continue' : 'Let’s begin'),
+        h('button', { type: 'button', class: 'btn btn-almond', onClick: begin }, state.answers._step !== undefined ? 'Continue' : 'Let’s begin'),
         h('p', { class: 'privacy', text: 'Your answers are stored securely and only used to prepare your brand work.' })
       ),
       h('section', { class: 'welcome-right' },
@@ -127,12 +136,13 @@
 
   function shell(main, current) {
     var secs = sections();
-    var idx = current === 'review' ? secs.length : current;
+    var idx = current === 'review' ? secs.length : (current === 'pick' ? 0 : current);
     var pct = Math.round(((current === 'review' ? secs.length : idx + 1) / secs.length) * 100);
+    var progressText = current === 'review' ? 'REVIEW' : (current === 'pick' ? '01 DONE' : pad(idx + 1) + ' / ' + pad(secs.length));
     var bar = h('header', { class: 'topbar' },
       h('img', { src: IMG + 'logo-umber.png', alt: 'Senica', class: 'logo' }),
       h('div', { class: 'progress' },
-        h('span', { class: 'label', style: 'white-space:nowrap', text: current === 'review' ? 'REVIEW' : pad(idx + 1) + ' / ' + pad(secs.length) }),
+        h('span', { class: 'label', style: 'white-space:nowrap', text: progressText }),
         h('div', { class: 'progress-track' }, h('div', { class: 'progress-fill', style: 'width:' + pct + '%' }))
       ),
       h('button', { type: 'button', class: 'btn btn-ghost save-full', style: 'padding:10px 18px;min-height:40px;font-weight:500;font-size:14px', onClick: openSaveModal }, 'Save & get my link'),
@@ -140,11 +150,14 @@
     );
     var nav = h('nav', { class: 'side-nav', 'aria-label': 'Sections' },
       secs.map(function (s, i) {
-        return h('button', { type: 'button', class: (i === idx ? 'current' : (i < idx ? 'done' : '')), 'aria-current': i === idx ? 'step' : null,
-          onClick: function () { saveNow(); state.step = i; render(); top(); } },
+        var cur = current === i;
+        return h('button', { type: 'button', class: (cur ? 'current' : (i < idx || (current === 'pick' && i === 0) ? 'done' : '')), 'aria-current': cur ? 'step' : null,
+          onClick: function () { goStep(i); } },
           h('span', { class: 'label', text: pad(i + 1) }), h('span', { text: s.title }));
       }),
-      h('button', { type: 'button', class: current === 'review' ? 'current' : '', onClick: function () { saveNow(); state.step = 'review'; render(); top(); } },
+      pickerAllowed() ? h('button', { type: 'button', class: current === 'pick' ? 'current' : '', 'aria-current': current === 'pick' ? 'step' : null, onClick: function () { goStep('pick'); } },
+        h('span', { class: 'label', text: '+' }), h('span', { text: 'Change sections' })) : null,
+      h('button', { type: 'button', class: current === 'review' ? 'current' : '', onClick: function () { goStep('review'); } },
         h('span', { class: 'label', text: '✓' }), h('span', { text: 'Review' })),
       h('img', { src: IMG + 'wheat-5-solid-upright.png', alt: '', class: 'side-art' })
     );
@@ -165,8 +178,10 @@
         var first = app.querySelector('.has-error'); if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
         return;
       }
-      saveNow(); state.step = isLast ? 'review' : i + 1; render(); top();
+      if (sec.id === S.REQUIRED_SECTION && pickerAllowed() && !state.answers._picked) return goStep('pick');
+      goStep(isLast ? 'review' : i + 1);
     };
+    var showPickNext = sec.id === S.REQUIRED_SECTION && pickerAllowed() && !state.answers._picked;
     return h('main', { class: 'step' },
       h('div', null,
         h('div', { class: 'label label-olive', style: 'margin-bottom:6px', text: 'Section ' + (WORDS[i] || (i + 1)) }),
@@ -174,13 +189,88 @@
         sec.intro ? h('p', { class: 'step-intro', text: sec.intro }) : null
       ),
       qs.map(question),
+      notesBox(sec),
       h('div', { class: 'step-foot' },
-        i > 0 ? h('button', { type: 'button', class: 'btn-text', onClick: function () { saveNow(); state.step = i - 1; render(); top(); } }, '← Back')
-              : h('button', { type: 'button', class: 'btn-text', onClick: function () { saveNow(); state.step = 'welcome'; render(); top(); } }, '← Welcome'),
+        i > 0 ? h('button', { type: 'button', class: 'btn-text', onClick: function () { goStep(i - 1); } }, '← Back')
+              : h('button', { type: 'button', class: 'btn-text', onClick: function () { goStep('welcome'); } }, '← Welcome'),
         saveEl,
-        h('button', { type: 'button', class: 'btn btn-primary', onClick: next }, isLast ? 'Review my answers' : 'Next: ' + secs[i + 1].title, svgEl(ARROW))
+        h('button', { type: 'button', class: 'btn btn-primary', onClick: next }, showPickNext ? 'Next: choose your sections' : (isLast ? 'Review my answers' : 'Next: ' + secs[i + 1].title), svgEl(ARROW))
       )
     );
+  }
+
+  // A free-text note at the end of every section.
+  function notesBox(sec) {
+    var id = 'note-' + sec.id;
+    var notes = state.answers._notes || {};
+    return h('div', { class: 'notes-box' },
+      h('div', { class: 'notes-head' }, h('label', { for: id, text: 'Notes on this section' }), h('span', { class: 'label', text: 'Optional' })),
+      h('div', { id: id + '-help', style: 'font-size:14px', text: 'Anything the questions didn’t cover, or that you’d like me to know about your answers.' }),
+      h('textarea', { class: 'textarea', id: id, rows: 2, placeholder: 'Add a note…', 'aria-describedby': id + '-help', onInput: function (e) {
+        var n = Object.assign({}, state.answers._notes || {}); n[sec.id] = e.target.value;
+        setAnswer('_notes', n);
+      } }, notes[sec.id] || ''));
+  }
+
+  // ── Choose your sections ────────────────────────────────────
+  var CHECK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>';
+  function pickView() {
+    var all = (state.config.sections || []).filter(function (s) { return s.id !== S.REQUIRED_SECTION; });
+    var studio = state.sectionsBy === 'studio';
+    // Locked: the studio's own picks on a link they made, otherwise the "always include" sections.
+    var locked = studio ? (state.sections || []) : state.settings.always_include;
+    var isLocked = function (id) { return locked.indexOf(id) > -1; };
+    var draft = state.pickDraft || (state.sections ? state.sections.slice() : all.map(function (s) { return s.id; }));
+    state.pickDraft = draft;
+    var picked = function (id) { return isLocked(id) || draft.indexOf(id) > -1; };
+    var optional = all.filter(function (s) { return !isLocked(s.id); });
+    var everything = optional.every(function (s) { return picked(s.id); });
+    var chosen = all.filter(function (s) { return picked(s.id); });
+    var about = (state.config.sections || []).filter(function (s) { return s.id === S.REQUIRED_SECTION; });
+    var mins = S.totalMinutes(about.concat(chosen));
+    var toggle = function (id) {
+      state.pickDraft = draft.indexOf(id) > -1 ? draft.filter(function (x) { return x !== id; }) : draft.concat([id]);
+      render();
+    };
+    var box = function (on) { return h('span', { class: 'pick-box' + (on ? ' on' : '') }, on ? svgEl(CHECK) : null); };
+    var finish = function () {
+      var ids = [S.REQUIRED_SECTION].concat(all.filter(function (s) { return picked(s.id); }).map(function (s) { return s.id; }));
+      var everyId = ids.length === (state.config.sections || []).length;
+      var save = studio ? ids : (everyId ? null : ids);
+      state.sections = studio ? ids : save;
+      state.answers._picked = true; state.pickDraft = null;
+      var firstNext = sections()[1];
+      api.setSections(state.token, save).then(null, function () { toast('Sorry, that didn’t save. Please try again.'); });
+      goStep(firstNext ? 1 : 'review');
+    };
+    var nextSec = all.filter(function (s) { return picked(s.id); })[0];
+    return h('main', { class: 'step pick' },
+      h('div', { style: 'display:flex;flex-direction:column;gap:10px;max-width:760px' },
+        h('div', { class: 'label label-olive', text: 'Before we go on' }),
+        h('h1', null, 'What would you like ', h('em', { text: 'help' }), ' with?'),
+        h('p', { class: 'step-intro', style: 'font-size:17px;line-height:1.6' },
+          studio ? 'I’ve picked the sections I think you need. Add any others you’d like help with.'
+                 : 'Tick the parts of your brand you’d like to work on. You’ll only see questions for those, and you can change this later. ',
+          studio ? null : h('strong', { text: 'I’d suggest doing the full questionnaire, and leaving notes on any areas you don’t want advice on.' }))),
+      optional.length ? h('button', { type: 'button', class: 'pick-all', 'aria-pressed': String(everything), onClick: function () {
+        state.pickDraft = everything ? [] : all.map(function (s) { return s.id; }); render();
+      } }, box(everything), h('span', { style: 'display:flex;flex-direction:column;gap:2px' },
+        h('span', { style: 'font-size:18px;font-weight:600', text: 'Everything' }),
+        h('span', { style: 'font-size:14px', text: 'The full brand questionnaire, all ' + ((state.config.sections || []).length) + ' sections. About ' + S.totalMinutes(state.config.sections || []) + ' minutes.' }))) : null,
+      h('div', { class: 'pick-grid' }, all.map(function (s) {
+        var on = picked(s.id), lock = isLocked(s.id);
+        var num = (state.config.sections || []).indexOf(s) + 1;
+        return h('button', { type: 'button', class: 'pick-card', 'aria-pressed': String(on), 'aria-disabled': lock ? 'true' : null, onClick: function () { if (!lock) toggle(s.id); } },
+          box(on),
+          h('span', { style: 'display:flex;flex-direction:column;gap:4px;min-width:0' },
+            h('span', { style: 'display:flex;gap:10px;align-items:baseline' }, h('span', { class: 'label', text: pad(num) }), h('span', { style: 'font-size:17px;font-weight:600', text: s.title })),
+            s.intro ? h('span', { style: 'font-size:14px;line-height:1.45', text: s.intro }) : null,
+            lock ? h('span', { class: 'label label-olive', style: 'margin-top:2px', text: studio ? 'Chosen for you' : 'Always included' }) : null));
+      })),
+      h('div', { class: 'step-foot' },
+        h('button', { type: 'button', class: 'btn-text', onClick: function () { state.pickDraft = null; goStep(0); } }, '← ' + ((about[0] && about[0].title) || 'Back')),
+        h('span', { class: 'label', text: (chosen.length + about.length) + ' sections · about ' + mins + ' minutes' }),
+        h('button', { type: 'button', class: 'btn btn-primary', onClick: finish }, nextSec ? 'Next: ' + nextSec.title : 'Review my answers', svgEl(ARROW))));
   }
 
   // ── Questions ───────────────────────────────────────────────
@@ -362,17 +452,19 @@
         h('h1', { text: 'Review your answers' }),
         h('p', { class: 'step-intro', text: 'Have a quick look over everything. You can edit any section before you send it.' })),
       secs.map(function (sec, i) {
+        var note = S.sectionNote(state.answers, sec.id);
         return h('section', { class: 'review-section' },
-          h('div', { class: 'review-head' }, h('h2', { text: sec.title }),
-            h('button', { type: 'button', class: 'btn-text', style: 'text-decoration:underline', onClick: function () { state.step = i; render(); top(); } }, 'Edit')),
+          h('div', { class: 'review-head' }, h('h2', null, h('span', { class: 'label', text: pad(i + 1) }), sec.title),
+            h('button', { type: 'button', class: 'btn-text', style: 'text-decoration:underline', 'aria-label': 'Edit ' + sec.title, onClick: function () { goStep(i); } }, 'Edit')),
           visibleQs(sec).map(function (q) {
-            return h('div', { class: 'review-item' }, h('div', { text: q.label }), reviewAnswer(q, state.answers[q.id]));
-          }));
+            return h('div', { class: 'review-item' }, h('div', { class: 'q', text: q.label }), reviewAnswer(q, state.answers[q.id]));
+          }),
+          note ? h('div', { class: 'review-note' }, h('span', { class: 'label', text: 'Your note' }), h('span', { text: note })) : null);
       }),
       h('div', { class: 'step-foot' },
-        h('button', { type: 'button', class: 'btn-text', onClick: function () { state.step = secs.length - 1; render(); top(); } }, '← Back'),
+        h('button', { type: 'button', class: 'btn-text', onClick: function () { goStep(secs.length - 1); } }, '← Back'),
         saveEl,
-        h('button', { type: 'button', class: 'btn btn-olive', onClick: submit }, 'Submit'))
+        h('button', { type: 'button', class: 'btn btn-primary btn-big', onClick: submit }, 'Submit'))
     );
   }
 
@@ -408,6 +500,7 @@
     try { localStorage.removeItem('senica_demo_last_token'); } catch (x) {}
     try { history.replaceState(null, '', location.pathname); } catch (x) {}
     state.token = null; state.answers = {}; state.errors = {}; state.submittedAt = null; state.notice = ''; state.step = 'welcome';
+    state.sections = null; state.sectionsBy = null; state.canAdd = false; state.pickDraft = null;
     render(); top();
   }
 
@@ -416,14 +509,14 @@
     saveNow();
     var close = function () { back.remove(); document.removeEventListener('keydown', esc); };
     var esc = function (e) { if (e.key === 'Escape') close(); };
-    var closeBtn = h('button', { type: 'button', class: 'btn-text', onClick: close }, 'Keep going');
+    var closeBtn = h('button', { type: 'button', class: 'btn-text', style: 'align-self:center;text-decoration:underline', onClick: close }, 'Keep going');
     var back = h('div', { class: 'modal-back', onClick: function (e) { if (e.target === back) close(); } },
       h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'save-title' },
         h('div', { class: 'label label-olive', text: 'All saved' }),
         h('h2', { id: 'save-title', text: 'Here’s your private link.' }),
         h('p', { style: 'margin:0', text: 'Bookmark it or keep it somewhere safe. It takes you straight back to where you left off, on any device.' }),
         h('input', { class: 'input link-box', type: 'text', readOnly: true, value: link(), 'aria-label': 'Your private link', onFocus: function (e) { e.target.select(); } }),
-        h('button', { type: 'button', class: 'btn btn-primary', onClick: function () { copy(link()); } }, 'Copy link'),
+        h('button', { type: 'button', class: 'btn btn-primary', onClick: function (e) { var b = e.currentTarget; copy(link()); b.textContent = 'Copied ✓'; } }, 'Copy link'),
         h('p', { class: 'label', style: 'margin:0;font-size:11px', text: 'Anyone with this link can see your answers — keep it private.' }),
         closeBtn));
     document.body.appendChild(back); document.addEventListener('keydown', esc); closeBtn.focus();
@@ -434,16 +527,20 @@
     var params = new URLSearchParams(location.search);
     var token = params.get('t');
     if (!token && api.mode === 'demo') { try { token = localStorage.getItem('senica_demo_last_token'); } catch (e) {} }
-    api.publicSettings().then(function (s) { state.contactEmail = (s && s.contact_email) || ''; if (state.step === 'thanks') render(); }, function () {});
-    S.loadQuestions().then(function (cfg) {
+    var settings = api.publicSettings().then(function (s) {
+      state.contactEmail = (s && s.contact_email) || '';
+      state.settings = S.sectionSettings(s);
+    }, function () {});
+    Promise.all([S.loadQuestions(), settings]).then(function (r) { return r[0]; }).then(function (cfg) {
       state.config = cfg;
       if (!token) { render(); return; }
       return api.get(token).then(function (sub) {
         if (!sub) { state.notice = 'That link wasn’t recognised, so you’ll start fresh.'; try { history.replaceState(null, '', location.pathname); } catch (e) {} render(); return; }
         state.token = token;
         state.answers = sub.answers || {};
+        state.sections = sub.sections || null; state.sectionsBy = sub.sections_by || null; state.canAdd = !!sub.can_add;
         if (sub.status !== 'in_progress') { state.submittedAt = sub.submitted_at; state.step = 'thanks'; }
-        else state.notice = 'Welcome back — your answers are saved.';
+        else if (state.answers._step !== undefined) state.notice = 'Welcome back — your answers are saved.';
         render();
       });
     }).catch(function () {

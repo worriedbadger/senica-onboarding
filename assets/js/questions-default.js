@@ -17,7 +17,7 @@ window.SENICA_DEFAULT_QUESTIONS = {
   version: 1,
   sections: [
     {
-      id: 'about', title: 'About you',
+      id: 'about', title: 'About you', minutes: 3,
       intro: 'The basics, so I know who I’m talking to.',
       questions: [
         { id: 'contact_name', type: 'short', label: 'Your name', required: true },
@@ -35,7 +35,7 @@ window.SENICA_DEFAULT_QUESTIONS = {
       ]
     },
     {
-      id: 'business', title: 'The business',
+      id: 'business', title: 'The business', minutes: 2,
       intro: 'What you do and how it works.',
       questions: [
         { id: 'business_what', type: 'long', label: 'Tell me what your business does.' },
@@ -44,7 +44,7 @@ window.SENICA_DEFAULT_QUESTIONS = {
       ]
     },
     {
-      id: 'story', title: 'Story & purpose',
+      id: 'story', title: 'Story & purpose', minutes: 3,
       intro: 'Where you came from and why you do it.',
       questions: [
         { id: 'origin', type: 'long', label: 'How did your business start? Tell me the story behind it.' },
@@ -54,7 +54,7 @@ window.SENICA_DEFAULT_QUESTIONS = {
       ]
     },
     {
-      id: 'audience', title: 'Audience',
+      id: 'audience', title: 'Audience', minutes: 2,
       intro: 'The people you want to reach.',
       questions: [
         { id: 'customer_who', type: 'long', label: 'Who is your ideal customer?', help: 'Age, location, job — whatever helps paint the picture.' },
@@ -63,7 +63,7 @@ window.SENICA_DEFAULT_QUESTIONS = {
       ]
     },
     {
-      id: 'different', title: 'What makes you different',
+      id: 'different', title: 'What makes you different', minutes: 2,
       intro: 'Why people choose you.',
       questions: [
         { id: 'difference', type: 'long', label: 'What makes you different? Why do customers choose you over others?' },
@@ -71,7 +71,7 @@ window.SENICA_DEFAULT_QUESTIONS = {
       ]
     },
     {
-      id: 'personality', title: 'Brand personality',
+      id: 'personality', title: 'Brand personality', minutes: 3,
       intro: 'How your brand should feel.',
       questions: [
         { id: 'personality_words', type: 'words', label: 'Pick 3–5 words that describe how you want your brand to feel.', min: 3, max: 5, allowCustom: true,
@@ -81,7 +81,7 @@ window.SENICA_DEFAULT_QUESTIONS = {
       ]
     },
     {
-      id: 'tone', title: 'Tone of voice',
+      id: 'tone', title: 'Tone of voice', minutes: 3,
       intro: 'How your brand sounds when it speaks.',
       questions: [
         { id: 'tone_sliders', type: 'sliders', label: 'How do you want your brand to sound?',
@@ -93,7 +93,7 @@ window.SENICA_DEFAULT_QUESTIONS = {
       ]
     },
     {
-      id: 'inspiration', title: 'Inspiration',
+      id: 'inspiration', title: 'Inspiration', minutes: 2,
       intro: 'Anything that captures the feeling you’re after.',
       questions: [
         { id: 'pinterest', type: 'links', label: 'Link your Pinterest boards or any inspiration pages.', placeholder: 'https://pinterest.com/…' },
@@ -102,7 +102,7 @@ window.SENICA_DEFAULT_QUESTIONS = {
       ]
     },
     {
-      id: 'visual', title: 'Visual direction',
+      id: 'visual', title: 'Visual direction', minutes: 4,
       intro: 'Colours, lettering and style.',
       questions: [
         { id: 'current_brand_files', type: 'upload', label: 'Upload your current logo and any brand guidelines.', showIf: { question: 'brand_type', equals: 'refresh' } },
@@ -116,10 +116,26 @@ window.SENICA_DEFAULT_QUESTIONS = {
       ]
     },
     {
-      id: 'wrapup', title: 'Wrap-up',
+      id: 'systems', title: 'Systems & processes', minutes: 3,
+      intro: 'How things run behind the scenes.',
+      questions: [
+        { id: 'tools', type: 'words', label: 'Which tools do you use day to day?', allowCustom: true,
+          options: ['Shopify','Squarespace','Wix','WordPress','Canva','Google Workspace','Microsoft 365','Xero','MYOB','Square','Stripe','Mailchimp','Klaviyo','Notion','Trello','Asana','Instagram','Facebook','Later / Planoly'] },
+        { id: 'systems_sliders', type: 'sliders', label: 'How do things run today?',
+          pairs: [ ['Ad hoc','Systemised'], ['Mostly me','Shared across a team'], ['In my head','Written down'] ] },
+        { id: 'systems_struggles', type: 'long', label: 'What feels messy, slow or stressful in how the business runs right now?', help: 'e.g. enquiries getting lost, chasing invoices, rewriting the same emails.' },
+        { id: 'systems_help', type: 'words', label: 'Which of these would you like help setting up?', allowCustom: true,
+          options: ['Enquiries & quoting','Client onboarding','Bookings & scheduling','Invoicing & payments','Email marketing','Social media planning','Brand templates (Canva)','Online shop','Customer follow-up','File & photo organisation','Team how-to guides'] },
+        { id: 'systems_time', type: 'long', label: 'Which tasks take more time than they should?' },
+        { id: 'brand_files', type: 'choice', label: 'Where do your brand files live?',
+          options: [ { value: 'one_place', label: 'All in one place' }, { value: 'scattered', label: 'Scattered across devices and inboxes' }, { value: 'someone_else', label: 'Someone else has them' }, { value: 'not_sure', label: 'Not sure' } ] },
+        { id: 'systems_stop', type: 'long', label: 'Anything you’d like to stop using or move away from?' }
+      ]
+    },
+    {
+      id: 'wrapup', title: 'Wrap-up', minutes: 1,
       intro: 'Almost done.',
       questions: [
-        { id: 'platforms', type: 'long', label: 'What platforms do you already use?', help: 'e.g. Shopify, Squarespace, Wix, Canva.' },
         { id: 'anything_else', type: 'long', label: 'Is there anything else I should know?' },
         { id: 'contact_pref', type: 'choice', label: 'What’s the best way to reach you?',
           options: [ { value: 'email', label: 'Email' }, { value: 'phone', label: 'Phone call' }, { value: 'text', label: 'Text message' } ] }
