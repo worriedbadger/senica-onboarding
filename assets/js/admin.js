@@ -149,11 +149,22 @@
   }
   function downloadCsv(rows, name) {
     var text = '﻿' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
-    var url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
-    var a = h('a', { href: url, download: name, style: 'display:none' });
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-    toast('Downloaded ' + name);
+    var plain = function () {
+      var url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+      var a = h('a', { href: url, download: name, style: 'display:none' });
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      toast('Downloaded ' + name);
+    };
+    // Inside a Claude artifact preview, files have to go through its downloads capability.
+    var c = window.claude;
+    if (!c || typeof c.use !== 'function') return plain();
+    c.use('downloads').then(function (d) {
+      if (!d) return plain();
+      d.save({ filename: name, data: text }).then(function () { toast('Downloaded ' + name); }, function (e) {
+        if (e && e.code !== 'declined') toast('Couldn’t download the file here.');
+      });
+    }, plain);
   }
   function fileSlug(s) { return (s || 'client').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'client'; }
   function today() { return new Date().toISOString().slice(0, 10); }
