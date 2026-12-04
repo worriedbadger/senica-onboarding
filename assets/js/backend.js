@@ -38,6 +38,8 @@
     signIn: function (email, password) { return sb.auth.signInWithPassword({ email: email, password: password }).then(unwrap); },
     signOut: function () { return sb.auth.signOut(); },
     resetPassword: function (email) { return sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/admin/' }).then(unwrap); },
+    onRecovery: function (cb) { sb.auth.onAuthStateChange(function (event) { if (event === 'PASSWORD_RECOVERY') cb(); }); },
+    updatePassword: function (pw) { return sb.auth.updateUser({ password: pw }).then(unwrap); },
     isAdmin: function () {
       return sb.auth.getUser().then(function (r) {
         var u = r.data && r.data.user; if (!u) return false;
@@ -110,6 +112,8 @@
     signIn: function () { write(K.auth, true); return delay({}); },
     signOut: function () { write(K.auth, false); return delay(); },
     resetPassword: function () { return delay(); },
+    onRecovery: function () {},
+    updatePassword: function () { return delay(); },
     isAdmin: function () { return delay(true); },
     list: function () {
       var all = subs(); var arr = Object.keys(all).map(function (t) { return all[t]; });
