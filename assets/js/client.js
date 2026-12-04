@@ -257,8 +257,10 @@
         h('span', { style: 'font-size:18px;font-weight:600', text: 'Everything' }),
         h('span', { style: 'font-size:14px', text: 'The full brand questionnaire, all ' + ((state.config.sections || []).length) + ' sections. About ' + S.totalMinutes(state.config.sections || []) + ' minutes.' }))) : null,
       studio ? null : h('p', { class: 'pick-tip', text: 'Even if you only need help with a few things, the full questionnaire helps me get the vibe of your business. Leave a note on any section you’re happy with as it is.' }),
-      h('p', { class: 'pick-core' }, h('span', { class: 'label', text: 'Included for everyone' }),
-        h('span', { text: (state.config.sections || []).filter(function (s) { return S.isCore(s.id); }).map(function (s) { return s.title; }).join(' · ') })),
+      h('div', { class: 'pick-core' }, h('span', { class: 'label', text: 'Included for everyone' }),
+        h('span', { class: 'core-pills' }, (state.config.sections || []).filter(function (s) { return S.isCore(s.id); }).map(function (s) {
+          return h('span', { class: 'core-pill' }, svgEl(CHECK), s.title);
+        }))),
       h('div', { class: 'pick-grid' }, all.filter(function (s) { return !S.isCore(s.id); }).map(function (s) {
         var on = picked(s.id), lock = isLocked(s.id);
         var num = (state.config.sections || []).indexOf(s) + 1;
