@@ -13,7 +13,8 @@
 .points { display: flex; flex-direction: column; }
 .points > div { display: grid; grid-template-columns: 56px minmax(0, 1fr); padding: 16px 0; border-top: 1px solid var(--umber); }
 .points > div:last-child { border-bottom: 1px solid var(--umber); }
-.privacy { font-size: 13px; opacity: 0.85; max-width: 460px; }
+.welcome-left .privacy { font-size: 12px; opacity: 0.8; max-width: none; white-space: nowrap; }
+@media (max-width: 1200px) { .welcome-left .privacy { white-space: normal; } }
 .privacy a { color: var(--almond); }
 
 /* Question steps */
