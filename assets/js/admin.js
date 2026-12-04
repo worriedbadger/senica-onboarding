@@ -56,7 +56,7 @@
         h('button', { type: 'button', onClick: function () { api.signOut().then(start); } }, 'Sign out'),
         h('img', { src: IMG + 'wheat-2-outline-almond.png', alt: '', class: 'art' })),
       content));
-    if (api.mode === 'demo') app.appendChild(h('div', { class: 'demo-badge label', text: 'Preview mode · data saved in this browser only' }));
+    if (api.mode === 'demo') app.appendChild(h('div', { class: 'demo-badge label' }, 'Preview mode · saved in this browser only · ', h('a', { href: '../index.html', style: 'color:inherit', text: 'Open questionnaire' })));
     window.scrollTo(0, 0);
   }
 

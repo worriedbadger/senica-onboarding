@@ -84,7 +84,7 @@
     else if (state.step === 'review') app.appendChild(shell(review(), 'review'));
     else if (state.step === 'thanks') app.appendChild(thanks());
     else app.appendChild(shell(stepView(state.step), state.step));
-    if (api.mode === 'demo') app.appendChild(h('div', { class: 'demo-badge label', text: 'Preview mode · answers saved in this browser only' }));
+    if (api.mode === 'demo') app.appendChild(h('div', { class: 'demo-badge label' }, 'Preview mode · saved in this browser only · ', h('a', { href: 'admin/index.html', style: 'color:inherit', text: 'Open dashboard' })));
   }
 
   function welcome() {
