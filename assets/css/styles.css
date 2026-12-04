@@ -31,6 +31,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .btn-primary:hover { color: var(--almond); background: #3f3127; }
 .btn-olive { background: var(--olive); color: var(--almond); font-size: 19px; font-weight: 700; padding: 15px 30px; }
 .btn-olive:hover { color: var(--almond); background: #78702c; }
+.btn-almond { background: var(--almond); color: var(--umber); font-size: 19px; font-weight: 700; padding: 15px 30px; }
+.btn-almond:hover { color: var(--umber); background: #F1EAD3; }
 .btn-ghost { border-color: var(--umber); color: var(--umber); }
 .btn-ghost:hover { background: rgba(81,63,50,0.06); }
 .btn-light { border-color: var(--almond); color: var(--almond); }

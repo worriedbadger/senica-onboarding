@@ -86,7 +86,7 @@
         h('div', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap' },
           h('label', { class: 'search' }, svgEl(SEARCH), searchInput),
           h('button', { type: 'button', class: 'btn btn-ghost', style: 'font-size:16px;padding:10px 20px', disabled: !rows.length, onClick: function () { downloadCsv(allClientsCsv(rows), 'senica-submissions-' + today() + '.csv'); } }, 'Download for Excel'),
-          h('button', { type: 'button', class: 'btn btn-olive', style: 'font-size:16px;padding:10px 20px', onClick: function () { copy(questionnaireLink(), 'Questionnaire link copied'); } }, 'Copy questionnaire link'))));
+          h('button', { type: 'button', class: 'btn btn-primary', style: 'font-size:16px;padding:10px 20px', onClick: function () { copy(questionnaireLink(), 'Questionnaire link copied'); } }, 'Copy questionnaire link'))));
       var filters = ['all'].concat(STATUSES);
       main.appendChild(h('div', { class: 'chips' }, filters.map(function (f) {
         var n = f === 'all' ? state.subs.length : state.subs.filter(function (s) { return s.status === f; }).length;

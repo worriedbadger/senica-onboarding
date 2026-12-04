@@ -103,7 +103,7 @@
         h('h1', null, 'Every brand starts with a ', h('em', { text: 'good' }), ' conversation.'),
         h('p', { text: 'Tell me about your business, your people and the feeling you want to create. I’ll take it from there.' }),
         state.notice ? h('p', { class: 'label', text: state.notice }) : null,
-        h('button', { type: 'button', class: 'btn btn-olive', onClick: begin }, state.token ? 'Continue' : 'Let’s begin'),
+        h('button', { type: 'button', class: 'btn btn-almond', onClick: begin }, state.token ? 'Continue' : 'Let’s begin'),
         h('p', { class: 'privacy', text: 'Your answers are stored securely and only used to prepare your brand work.' })
       ),
       h('section', { class: 'welcome-right' },
@@ -120,7 +120,7 @@
   function begin() {
     var go = function () { state.step = typeof state.answers._step === 'number' ? Math.min(state.answers._step, sections().length - 1) : 0; render(); top(); };
     if (state.token) return go();
-    var btn = app.querySelector('.btn-olive'); if (btn) { btn.disabled = true; btn.textContent = 'One moment…'; }
+    var btn = app.querySelector('.btn-almond'); if (btn) { btn.disabled = true; btn.textContent = 'One moment…'; }
     api.start().then(function (token) { state.token = token; setUrl(); go(); },
       function () { if (btn) { btn.disabled = false; btn.textContent = 'Let’s begin'; } toast('Sorry, something went wrong. Please try again.'); });
   }
