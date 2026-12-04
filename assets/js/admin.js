@@ -85,6 +85,7 @@
         h('div', null, h('div', { class: 'label label-olive', style: 'margin-bottom:6px', text: 'Mōrena' }), h('h1', { text: 'Submissions' })),
         h('div', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap' },
           h('label', { class: 'search' }, svgEl(SEARCH), searchInput),
+          h('button', { type: 'button', class: 'btn btn-ghost', style: 'font-size:16px;padding:10px 20px', disabled: !rows.length, onClick: function () { downloadCsv(allClientsCsv(rows), 'senica-submissions-' + today() + '.csv'); } }, 'Download for Excel'),
           h('button', { type: 'button', class: 'btn btn-olive', style: 'font-size:16px;padding:10px 20px', onClick: function () { copy(questionnaireLink(), 'Questionnaire link copied'); } }, 'Copy questionnaire link'))));
       var filters = ['all'].concat(STATUSES);
       main.appendChild(h('div', { class: 'chips' }, filters.map(function (f) {
@@ -129,6 +130,56 @@
     lines.push('## Studio notes (private)', '', (sub.notes && sub.notes.trim()) ? sub.notes.trim() : '_No notes yet._');
     return lines.join('\n');
   }
+  // ── Spreadsheet export (CSV, opens in Excel, Numbers, Google Sheets) ──
+  function cellText(q, v) {
+    if (S.isEmpty(v)) return '';
+    if (q.type === 'sliders') {
+      return (q.pairs || []).map(function (p, i) {
+        var val = v && v[i] !== undefined && v[i] !== null ? v[i] : 50;
+        return p[0] + ' / ' + p[1] + ': ' + val + '%';
+      }).join('; ');
+    }
+    return S.answerText(q, v).replace(/\n/g, '; ');
+  }
+  function csvCell(x) {
+    var s = x === null || x === undefined ? '' : String(x);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // stop spreadsheets reading answers as formulas
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+  function downloadCsv(rows, name) {
+    var text = '﻿' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
+    var url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    var a = h('a', { href: url, download: name, style: 'display:none' });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    toast('Downloaded ' + name);
+  }
+  function fileSlug(s) { return (s || 'client').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'client'; }
+  function today() { return new Date().toISOString().slice(0, 10); }
+  function clientCsv(sub) {
+    var a = sub.answers || {};
+    var rows = [['Section', 'Question', 'Answer'],
+      ['Client', 'Business', sub.business_name || ''],
+      ['Client', 'Contact', [sub.client_name, sub.client_email, a.contact_phone].filter(Boolean).join(' · ')],
+      ['Client', 'Status', S.STATUS_LABELS[sub.status] || sub.status],
+      ['Client', 'Submitted', sub.submitted_at ? S.formatDate(sub.submitted_at) : 'Not submitted yet']];
+    allSections(sub).forEach(function (sec) {
+      sec.questions.forEach(function (q) { if (!S.isEmpty(a[q.id])) rows.push([sec.title, q.label, cellText(q, a[q.id])]); });
+    });
+    rows.push(['Studio notes (private)', 'Notes', (sub.notes || '').trim()]);
+    return rows;
+  }
+  function allClientsCsv(subs) {
+    var cols = [], seen = {};
+    (state.config.sections || []).forEach(function (sec) { (sec.questions || []).forEach(function (q) { if (!seen[q.id]) { seen[q.id] = 1; cols.push(q); } }); });
+    var head = ['Business', 'Client', 'Email', 'Status', 'Submitted'].concat(cols.map(function (q) { return q.label; }), ['Studio notes (private)']);
+    return [head].concat(subs.map(function (s) {
+      var a = s.answers || {};
+      return [s.business_name || '', s.client_name || '', s.client_email || '', S.STATUS_LABELS[s.status] || s.status, s.submitted_at ? S.formatDate(s.submitted_at) : '']
+        .concat(cols.map(function (q) { return cellText(q, a[q.id]); }), [(s.notes || '').trim()]);
+    }));
+  }
+
   // Current sections, plus any answers to questions that have since been removed.
   function allSections(sub) {
     var a = sub.answers || {}, known = {};
@@ -189,7 +240,8 @@
             h('div', { style: 'display:flex;justify-content:space-between;align-items:center' }, h('span', { class: 'serif', style: 'font-size:20px', text: 'Export for Notion' }), h('span', { class: 'label', style: 'font-size:11px', text: 'Markdown' })),
             md,
             h('button', { type: 'button', class: 'btn btn-primary', onClick: function () { copy(md.textContent, 'Copied — paste it into a Notion page'); } }, 'Copy brief'),
-            h('span', { style: 'font-size:13px', text: 'Includes your private notes at the end.' })),
+            h('button', { type: 'button', class: 'btn btn-ghost', onClick: function () { downloadCsv(clientCsv(sub), fileSlug(sub.business_name) + '-brief-' + today() + '.csv'); } }, 'Download for Excel'),
+            h('span', { style: 'font-size:13px', text: 'Both include your private notes. The Excel file is a .csv: it also opens in Numbers and Google Sheets.' })),
           h('button', { type: 'button', class: 'small-btn danger', style: 'align-self:flex-start', onClick: function () {
             confirmBox('Delete this submission?', 'This permanently removes ' + (sub.business_name || 'this client') + '’s answers and uploaded files. It can’t be undone.', 'Delete').then(function (yes) {
               if (!yes) return;
