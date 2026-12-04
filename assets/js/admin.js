@@ -180,6 +180,161 @@
     }));
   }
 
+  // ── PDF export (A4, via the browser's print window → Save as PDF) ──
+  var PRINT_SKIP = { contact_name: 1, contact_email: 1, contact_phone: 1, contact_role: 1, business_name: 1, business_location: 1, business_age: 1, brand_type: 1, contact_pref: 1 };
+  var PAPER = { white: '#FFFFFF', almond: '#E8DEBF' };
+  function isImage(f) { return /^image\//.test(f.type || '') || /\.(png|jpe?g|gif|webp)$/i.test(f.name || ''); }
+  function cssString(s) { return '"' + String(s).replace(/[\\"]/g, '\\$&').replace(/[\r\n]+/g, ' ') + '"'; }
+
+  function printAnswer(q, v, waits) {
+    switch (q.type) {
+      case 'words': case 'lettering':
+        return h('div', { class: 'pb-chips' }, (v || []).map(function (w) { return h('span', { text: w }); }));
+      case 'sliders':
+        return h('div', { class: 'pb-sliders' + ((q.pairs || []).length > 3 ? ' two' : '') }, (q.pairs || []).map(function (p, i) {
+          var val = v && v[i] !== undefined && v[i] !== null ? v[i] : 50;
+          return h('div', { class: 'pb-slider' }, h('div', { class: 'ends' }, h('span', { text: p[0] }), h('span', { text: p[1] })),
+            h('div', { class: 'line', role: 'img', 'aria-label': p[0] + ' to ' + p[1] + ': ' + val + '%' }, h('span', { style: 'left:' + val + '%' })));
+        }));
+      case 'colours':
+        return h('div', { class: 'pb-colours' }, (v || []).filter(Boolean).map(function (c) {
+          var dot = h('span', { class: 'dot' }); dot.style.background = c;
+          return h('div', null, dot, h('span', { class: 'mono', text: c }));
+        }));
+      case 'upload':
+        var imgs = (v || []).filter(isImage), shown = imgs.slice(0, 5);
+        var thumbs = h('div', { class: 'pb-thumbs' });
+        shown.forEach(function (f) {
+          var box = h('div'); thumbs.appendChild(box);
+          waits.push(api.fileUrl(f.path).then(function (url) {
+            if (!url) return;
+            var img = h('img', { src: url, alt: f.name }); box.appendChild(img);
+            return new Promise(function (res) { if (img.complete) res(); else { img.onload = img.onerror = res; } });
+          }).catch(function () {}));
+        });
+        return h('div', null, shown.length ? thumbs : null,
+          h('div', { class: 'mono', text: (v || []).map(function (f) { return f.name; }).join(' · ') }));
+      case 'links':
+        return h('div', { class: 'mono', style: 'display:flex;flex-direction:column;gap:2px' }, (v || []).filter(Boolean).map(function (u) { return h('span', { text: u }); }));
+      default:
+        return h('p', { text: S.answerText(q, v) });
+    }
+  }
+
+  function buildPrint(sub, paper, waits) {
+    var a = sub.answers || {};
+    var byId = {}; allSections(sub).forEach(function (s) { s.questions.forEach(function (q) { byId[q.id] = q; }); });
+    function opt(id) { return byId[id] && !S.isEmpty(a[id]) ? S.answerText(byId[id], a[id]) : ''; }
+    var facts = [['Based in', a.business_location], ['In business', a.business_age], ['Best contact', opt('contact_pref')],
+      ['Brand', a.brand_type === 'refresh' ? 'Brand refresh' : (a.brand_type === 'new' ? 'New brand' : '')],
+      ['Submitted', sub.submitted_at ? S.formatDate(sub.submitted_at) : 'Not yet']].filter(function (f) { return f[1]; });
+
+    var n = 0;
+    var secs = allSections(sub).map(function (sec) {
+      var qs = sec.questions.filter(function (q) { return !PRINT_SKIP[q.id] && !S.isEmpty(a[q.id]); });
+      n++;
+      if (!qs.length) return null;
+      var body = [], kv = null;
+      qs.forEach(function (q) {
+        if (q.type === 'short' || q.type === 'choice') {
+          if (!kv) { kv = h('div', { class: 'pb-kv' }); body.push(kv); }
+          kv.appendChild(h('span', { class: 'k', text: q.label })); kv.appendChild(h('span', { text: S.answerText(q, a[q.id]) }));
+        } else {
+          kv = null;
+          body.push(h('div', { class: 'pb-qa' }, h('div', { class: 'q', text: q.label }), printAnswer(q, a[q.id], waits)));
+        }
+      });
+      return h('section', null, h('h2', null, h('span', { class: 'num', text: sec.id === '_other' ? '··' : pad(n) }), sec.title), body);
+    });
+
+    return h('div', { class: 'print-brief measuring', 'data-paper': paper },
+      h('div', { class: 'pb-intro' },
+        h('header', { class: 'pb-head' }, h('img', { src: IMG + 'logo-umber.png', alt: 'Senica' }),
+          h('span', { class: 'label', text: 'Client brief · Exported ' + S.formatDate(new Date().toISOString()) })),
+        h('div', { class: 'pb-title' },
+          h('div', { class: 'pb-row' }, h('h1', { text: sub.business_name || 'Unnamed business' }), h('span', { class: 'pill label', text: S.STATUS_LABELS[sub.status] || sub.status })),
+          h('div', { class: 'contact', text: [sub.client_name, a.contact_role, sub.client_email, a.contact_phone].filter(Boolean).join(' · ') })),
+        facts.length ? h('div', { class: 'pb-facts', style: 'grid-template-columns:repeat(' + facts.length + ',minmax(0,1fr))' }, facts.map(function (f) { return h('div', null, h('span', { class: 'label', text: f[0] }), h('span', { text: f[1] })); })) : null),
+      h('div', { class: 'pb-col pb-measure' }, secs),
+      h('div', { class: 'pb-notes' },
+        h('div', { class: 'pb-row' }, h('span', { class: 'serif', text: 'Studio notes' }), h('span', { class: 'label', text: 'Private' })),
+        h('p', { text: (sub.notes && sub.notes.trim()) || 'No notes yet.' }),
+        h('img', { src: IMG + 'wheat-3-pair.png', alt: '', 'aria-hidden': 'true' })));
+  }
+
+  // Lay sections out into A4 pages of two columns: fill the left column, then the right, then a new page.
+  // (The browser's own multi-column splitting across printed pages is unreliable.)
+  var PAGE_MM = { contentW: 188, contentH: 271 }; // A4 210×297 minus the @page margins below
+  function paginate(root) {
+    var probe = h('div', { style: 'width:100mm;position:absolute;visibility:hidden' }); root.appendChild(probe);
+    var mm = probe.getBoundingClientRect().width / 100; probe.remove();
+    var pageH = PAGE_MM.contentH * mm - 8;
+    var intro = root.querySelector('.pb-intro'), measure = root.querySelector('.pb-measure'), notes = root.querySelector('.pb-notes');
+    var secs = Array.prototype.slice.call(measure.children);
+    var heights = secs.map(function (el) { return el.getBoundingClientRect().height; });
+    var introH = intro.getBoundingClientRect().height;
+    measure.remove();
+    var pages = [], page, cols, col, used, avail;
+    function newPage(first) {
+      cols = [h('div', { class: 'pb-col' }), h('div', { class: 'pb-col' })];
+      page = h('div', { class: 'pb-page' }, first ? intro : null, h('div', { class: 'pb-cols' }, cols));
+      pages.push(page); col = 0; used = [0, 0]; avail = pageH - (first ? introH : 0);
+    }
+    newPage(true);
+    secs.forEach(function (el, i) {
+      var hgt = heights[i];
+      if (used[col] && used[col] + hgt > avail) {
+        if (col === 0) col = 1; else newPage(false);
+        if (used[col] && used[col] + hgt > avail) newPage(false);
+      }
+      cols[col].appendChild(el); used[col] += hgt;
+    });
+    // Balance the last page's sections across its two columns, keeping their order.
+    var last = cols.reduce(function (all, c) { return all.concat(Array.prototype.slice.call(c.children)); }, []);
+    if (last.length > 1) {
+      var hs = last.map(function (el) { return heights[secs.indexOf(el)]; });
+      var total = hs.reduce(function (x, y) { return x + y; }, 0), best = 1, bestMax = Infinity, run = 0;
+      for (var k = 1; k < last.length; k++) {
+        run += hs[k - 1];
+        var m = Math.max(run, total - run);
+        if (m < bestMax && run <= avail && total - run <= avail) { bestMax = m; best = k; }
+      }
+      if (bestMax < Infinity) last.forEach(function (el, k) { cols[k < best ? 0 : 1].appendChild(el); });
+    }
+    pages[pages.length - 1].appendChild(notes);
+    pages.forEach(function (p) { root.appendChild(p); });
+    root.classList.remove('measuring');
+  }
+
+  function downloadPdf(sub, paper) {
+    var waits = [];
+    var root = buildPrint(sub, paper, waits);
+    var name = sub.business_name || 'Client';
+    var pageCss = h('style', { text:
+      '@page { size: A4; margin: 12mm 11mm 14mm; background: ' + PAPER[paper] + ';' +
+      ' @bottom-left { content: ' + cssString(name.toUpperCase()) + '; font: 600 9pt "DM Sans", sans-serif; letter-spacing: 1.4px; color: #513F32; }' +
+      ' @bottom-right { content: "PAGE " counter(page) " OF " counter(pages); font: 600 9pt "DM Sans", sans-serif; letter-spacing: 1.4px; color: #513F32; } }' +
+      '@media print { html, body { background: ' + PAPER[paper] + ' !important; } }' });
+    var oldTitle = document.title;
+    document.head.appendChild(pageCss);
+    document.body.appendChild(root);
+    document.body.classList.add('is-printing');
+    document.title = name + ' — Senica brief';
+    var cleanup = function () {
+      window.removeEventListener('afterprint', cleanup);
+      root.remove(); pageCss.remove(); document.body.classList.remove('is-printing'); document.title = oldTitle;
+    };
+    toast('Opening the print window — choose “Save as PDF”');
+    var fontsReady = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+    var imgs = Array.prototype.map.call(root.querySelectorAll('img'), function (img) { return new Promise(function (res) { if (img.complete) res(); else { img.onload = img.onerror = res; } }); });
+    var timeout = new Promise(function (res) { setTimeout(res, 6000); });
+    Promise.race([Promise.all([fontsReady].concat(waits, imgs)), timeout]).then(function () {
+      paginate(root);
+      window.addEventListener('afterprint', cleanup);
+      window.print();
+    });
+  }
+
   // Current sections, plus any answers to questions that have since been removed.
   function allSections(sub) {
     var a = sub.answers || {}, known = {};
@@ -241,7 +396,10 @@
             md,
             h('button', { type: 'button', class: 'btn btn-primary', onClick: function () { copy(md.textContent, 'Copied — paste it into a Notion page'); } }, 'Copy brief'),
             h('button', { type: 'button', class: 'btn btn-ghost', onClick: function () { downloadCsv(clientCsv(sub), fileSlug(sub.business_name) + '-brief-' + today() + '.csv'); } }, 'Download for Excel'),
-            h('span', { style: 'font-size:13px', text: 'Both include your private notes. The Excel file is a .csv: it also opens in Numbers and Google Sheets.' })),
+            h('div', { class: 'pdf-row' }, h('span', { class: 'label', text: 'PDF' }),
+              h('button', { type: 'button', class: 'btn btn-ghost', onClick: function () { downloadPdf(sub, 'white'); } }, 'White'),
+              h('button', { type: 'button', class: 'btn btn-ghost', onClick: function () { downloadPdf(sub, 'almond'); } }, 'Almond')),
+            h('span', { style: 'font-size:13px', text: 'Every export includes your private notes. Excel downloads a .csv (also opens in Numbers and Google Sheets). PDF opens the print window: choose “Save as PDF”. White is best for printing.' })),
           h('button', { type: 'button', class: 'small-btn danger', style: 'align-self:flex-start', onClick: function () {
             confirmBox('Delete this submission?', 'This permanently removes ' + (sub.business_name || 'this client') + '’s answers and uploaded files. It can’t be undone.', 'Delete').then(function (yes) {
               if (!yes) return;
