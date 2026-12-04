@@ -143,7 +143,8 @@
   }
   function csvCell(x) {
     var s = x === null || x === undefined ? '' : String(x);
-    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // stop spreadsheets reading answers as formulas
+    // Stop spreadsheets reading answers as formulas, but leave @handles and phone numbers alone.
+    if (/^[=\t\r]/.test(s) || /^[+\-@].*[(!]/.test(s)) s = "'" + s;
     return '"' + s.replace(/"/g, '""') + '"';
   }
   function downloadCsv(rows, name) {
