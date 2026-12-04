@@ -256,7 +256,7 @@
       } }, box(everything), h('span', { style: 'display:flex;flex-direction:column;gap:2px' },
         h('span', { style: 'font-size:18px;font-weight:600', text: 'Everything' }),
         h('span', { style: 'font-size:14px', text: 'The full brand questionnaire, all ' + ((state.config.sections || []).length) + ' sections. About ' + S.totalMinutes(state.config.sections || []) + ' minutes.' }))) : null,
-      studio ? null : h('p', { class: 'pick-tip', text: 'I’d suggest doing the full questionnaire, and leaving notes on any areas you don’t want advice on.' }),
+      studio ? null : h('p', { class: 'pick-tip', text: 'Even if you only need help with a few things, the full questionnaire helps me get the vibe of your business. Leave a note on any section you’re happy with as it is.' }),
       h('div', { class: 'pick-grid' }, all.map(function (s) {
         var on = picked(s.id), lock = isLocked(s.id);
         var num = (state.config.sections || []).indexOf(s) + 1;
