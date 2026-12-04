@@ -250,13 +250,13 @@
         h('h1', null, 'What would you like ', h('em', { text: 'help' }), ' with?'),
         h('p', { class: 'step-intro', style: 'font-size:17px;line-height:1.6' },
           studio ? 'I’ve picked the sections I think you need. Add any others you’d like help with.'
-                 : 'Tick the parts of your brand you’d like to work on. You’ll only see questions for those, and you can change this later. ',
-          studio ? null : h('strong', { text: 'I’d suggest doing the full questionnaire, and leaving notes on any areas you don’t want advice on.' }))),
+                 : 'Tick the parts of your brand you’d like to work on. You’ll only see questions for those, and you can change this later.')),
       optional.length ? h('button', { type: 'button', class: 'pick-all', 'aria-pressed': String(everything), onClick: function () {
         state.pickDraft = everything ? [] : all.map(function (s) { return s.id; }); render();
       } }, box(everything), h('span', { style: 'display:flex;flex-direction:column;gap:2px' },
         h('span', { style: 'font-size:18px;font-weight:600', text: 'Everything' }),
         h('span', { style: 'font-size:14px', text: 'The full brand questionnaire, all ' + ((state.config.sections || []).length) + ' sections. About ' + S.totalMinutes(state.config.sections || []) + ' minutes.' }))) : null,
+      studio ? null : h('p', { class: 'pick-tip', text: 'I’d suggest doing the full questionnaire, and leaving notes on any areas you don’t want advice on.' }),
       h('div', { class: 'pick-grid' }, all.map(function (s) {
         var on = picked(s.id), lock = isLocked(s.id);
         var num = (state.config.sections || []).indexOf(s) + 1;

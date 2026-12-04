@@ -57,6 +57,7 @@
 .pick-all[aria-pressed="true"], .pick-card[aria-pressed="true"] { border-color: var(--umber); }
 .pick-card[aria-pressed="false"] { color: rgba(81,63,50,0.75); }
 .pick-card[aria-disabled="true"] { cursor: default; }
+.pick-tip { margin: -18px 0 0; font-size: 20px; font-weight: 600; line-height: 1.45; max-width: 760px; }
 .pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
 .pick-box { width: 22px; height: 22px; flex: none; margin-top: 2px; border-radius: 6px; border: 1px solid var(--umber); color: var(--almond); display: flex; align-items: center; justify-content: center; }
 .pick-all .pick-box { margin-top: 0; width: 24px; height: 24px; }
