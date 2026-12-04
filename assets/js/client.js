@@ -108,7 +108,7 @@
       h('section', { class: 'welcome-left' },
         h('img', { src: IMG + 'logo-almond.png', alt: 'Senica', style: 'height:36px;width:auto;align-self:flex-start' }),
         h('div', { class: 'spacer', style: 'margin-top:auto' }),
-        h('div', { class: 'label', text: 'Client onboarding' }),
+        h('div', { class: 'label', text: 'Onboarding' }),
         h('h1', null, 'Every brand starts with a ', h('em', { text: 'good' }), ' conversation.'),
         h('p', { text: 'Tell me about your business, your people and the feeling you want to create. I’ll take it from there.' }),
         state.notice ? h('p', { class: 'label', text: state.notice }) : null,
