@@ -57,16 +57,16 @@ window.SENICA_DEFAULT_QUESTIONS = {
       id: 'audience', title: 'Audience', minutes: 2,
       intro: 'The people you want to reach.',
       questions: [
-        { id: 'customer_who', type: 'long', label: 'Who is your ideal customer?', help: 'Age, location, job — whatever helps paint the picture.' },
-        { id: 'customer_cares', type: 'long', label: 'What does your ideal customer care about?', help: 'Lifestyle, attitudes, what they value.' },
-        { id: 'problem', type: 'long', label: 'What problem do you solve for your customers?' }
+        { id: 'customer_who', type: 'long', label: 'Who are the people you most want to reach?', help: 'Age, location, job — whatever helps paint the picture.' },
+        { id: 'customer_cares', type: 'long', label: 'What do they care about?', help: 'Lifestyle, attitudes, what they value.' },
+        { id: 'problem', type: 'long', label: 'What problem do you solve for them?' }
       ]
     },
     {
       id: 'different', title: 'What makes you different', minutes: 2,
       intro: 'Why people choose you.',
       questions: [
-        { id: 'difference', type: 'long', label: 'What makes you different? Why do customers choose you over others?' },
+        { id: 'difference', type: 'long', label: 'What makes you different? Why do people choose you over others?' },
         { id: 'price', type: 'sliders', label: 'Where do you sit on price?', pairs: [ ['Budget-friendly', 'Premium'] ] }
       ]
     },
