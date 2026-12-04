@@ -138,7 +138,7 @@ window.SENICA_DEFAULT_QUESTIONS = {
       questions: [
         { id: 'anything_else', type: 'long', label: 'Is there anything else I should know?' },
         { id: 'contact_pref', type: 'choice', label: 'What’s the best way to reach you?',
-          options: [ { value: 'email', label: 'Email' }, { value: 'phone', label: 'Phone call' }, { value: 'text', label: 'Text message' } ] }
+          options: [ { value: 'email', label: 'Email' }, { value: 'phone', label: 'Phone call' }, { value: 'text', label: 'Text message' }, { value: 'whatsapp', label: 'WhatsApp' } ] }
       ]
     }
   ]
